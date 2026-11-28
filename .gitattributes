@@ -1,0 +1,2 @@
+# Executes sur le serveur Linux : toujours des fins de ligne LF.
+scripts/backup/* text eol=lf
