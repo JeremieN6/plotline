@@ -14,7 +14,7 @@
       </div>
 
       <div class="overflow-hidden rounded-ui-card bg-ui-ink">
-        <video v-if="isVideo && item.imageUrl" :key="item.id" :src="item.imageUrl" class="max-h-[380px] w-full object-contain" controls playsinline preload="metadata" />
+        <video v-if="isVideo && item.imageUrl" :key="item.id" :src="item.imageUrl" class="max-h-[380px] w-full object-contain" controls playsinline :poster="poster || undefined" :preload="preload" />
         <img v-else-if="item.imageUrl" :src="item.imageUrl" alt="Aperçu du contenu" class="max-h-[380px] w-full object-contain" />
         <p v-else class="px-4 py-10 text-center text-sm text-ui-ink-muted">{{ item.errorMessage || 'Pas de média' }}</p>
       </div>
@@ -89,6 +89,8 @@ const isVideo = computed(() => {
   const url = String(props.item?.imageUrl || '').toLowerCase().split('?')[0]
   return ['STORY', 'REEL'].includes(String(props.item?.format || '').toUpperCase()) || url.endsWith('.mp4')
 })
+
+const { poster, preload } = useVideoPoster(() => (isVideo.value ? props.item?.imageUrl : ''))
 
 const BADGES = {
   pending: { status: 'pending', label: 'En attente' },

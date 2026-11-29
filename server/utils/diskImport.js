@@ -8,6 +8,7 @@ import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import { diskTarget } from './diskStorage.js';
+import { createThumbnail, wantsThumbnail } from './mediaThumbnail.js';
 import { importKindOf, importPathPrefix, safeImportName } from './contentImport.js';
 
 const EXTENSION_BY_TYPE = {
@@ -87,5 +88,6 @@ export async function receiveImportFile({ stream, userId, name, contentType, max
     throw error;
   }
 
+  if (wantsThumbnail(target.pathname)) await createThumbnail(target.file);
   return { url: target.url };
 }

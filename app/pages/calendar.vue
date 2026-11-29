@@ -191,7 +191,7 @@
         </div>
 
         <div v-if="current.imageUrl" class="overflow-hidden rounded-ui-ctl border border-ui-line bg-ui-subtle">
-          <video v-if="isVideo(current)" :src="current.imageUrl" class="h-56 w-full object-cover" muted playsinline controls />
+          <video v-if="isVideo(current)" :src="current.imageUrl" class="h-56 w-full object-cover" muted playsinline controls :poster="videoPoster || undefined" :preload="videoPreload" />
           <img v-else :src="current.imageUrl" class="h-56 w-full object-cover" alt="Aperçu du contenu">
         </div>
 
@@ -275,8 +275,9 @@
               :class="pickedIds.includes(content.id) ? 'border-ui-accent' : 'border-ui-line-input'"
             >
               <input type="checkbox" class="accent-ui-accent" :checked="pickedIds.includes(content.id)" @change="togglePick(content.id)">
-              <video v-if="isVideo(content)" :src="content.imageUrl" class="h-12 w-12 shrink-0 rounded-ui-tag object-cover" muted playsinline preload="metadata" />
-              <img v-else :src="content.imageUrl" class="h-12 w-12 shrink-0 rounded-ui-tag object-cover" alt="">
+              <span class="block h-12 w-12 shrink-0 overflow-hidden rounded-ui-tag">
+                <ContentMedia :src="content.imageUrl" :is-video="isVideo(content)" alt="" compact />
+              </span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5">
                   <span class="h-2.5 w-2.5 shrink-0 rounded-full" :class="contentTypeOf(content.format).dot" aria-hidden="true" />
@@ -537,6 +538,7 @@ function onGridKeydown(event) {
 const drawerOpen = ref(false)
 const drawerMode = ref('') // detail | day | choose | pick | plan
 const current = ref(null)
+const { poster: videoPoster, preload: videoPreload } = useVideoPoster(() => (current.value && isVideo(current.value) ? current.value.imageUrl : ''))
 const dayCell = ref(null)
 const actionError = ref('')
 

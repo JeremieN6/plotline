@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import { isAbsoluteHttpUrl, isBlobStorageEnabled, isDevWriteBlocked } from './blobStorage.js';
 import { resolveMediaPath } from './mediaStorage.js';
 import { diskPathForUrl } from './diskStorage.js';
+import { thumbnailFileFor } from './mediaThumbnail.js';
 
 const MEDIA_URL_PREFIX = '/api/media/';
 
@@ -47,6 +48,8 @@ export async function deleteMediaByUrl(mediaUrl) {
   try {
     const diskFile = diskPathForUrl(raw);
     if (diskFile) {
+      // La miniature d abord : elle doit partir meme si l original a deja disparu.
+      await fs.unlink(thumbnailFileFor(diskFile)).catch(() => {});
       await fs.unlink(diskFile);
       return true;
     }

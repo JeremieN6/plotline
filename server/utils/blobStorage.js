@@ -2,7 +2,8 @@
 // Le nom du fichier est historique ; `isBlobStorageEnabled` veut dire « passer par le stockage partage ».
 import { put } from '@vercel/blob';
 
-import { isDiskStorageEnabled, writeDiskMedia } from './diskStorage.js';
+import { diskPathForUrl, isDiskStorageEnabled, writeDiskMedia } from './diskStorage.js';
+import { createThumbnail, wantsThumbnail } from './mediaThumbnail.js';
 
 export const DEV_WRITE_BLOCKED_MESSAGE = 'Enregistrement de médias désactivé en local : la base est partagée avec le site en ligne. '
   + 'Utilise le site en ligne, ou MEDIA_ALLOW_DEV_WRITES=true pour un test que tu supprimeras.';
@@ -43,7 +44,9 @@ export async function uploadPublicMediaBuffer(prefix, extension, buffer, content
   const pathname = `${safePrefix}/${Date.now()}-${randomSuffix()}.${safeExt}`;
 
   if (isDiskStorageEnabled()) {
-    return writeDiskMedia(pathname, buffer);
+    const written = await writeDiskMedia(pathname, buffer);
+    if (wantsThumbnail(written.pathname)) await createThumbnail(diskPathForUrl(written.url));
+    return written;
   }
 
   const result = await put(pathname, buffer, {

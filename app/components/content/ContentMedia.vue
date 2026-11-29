@@ -1,5 +1,5 @@
 <template>
-  <div class="relative h-full w-full overflow-hidden bg-ui-subtle" @mouseenter="onHover(true)" @mouseleave="onHover(false)">
+  <div class="relative h-full w-full overflow-hidden bg-ui-subtle" @pointerenter="onHover($event, true)" @pointerleave="onHover($event, false)">
     <!-- Echec reel (fichier introuvable, lecture impossible) : jamais affiche quand l image existe. -->
     <div v-if="failed" class="flex h-full w-full flex-col items-center justify-center gap-2 text-center font-ui" :class="compact ? 'p-1' : 'p-4'" :title="compact ? 'Aperçu indisponible' : undefined">
       <svg class="text-ui-ink-muted" :class="compact ? 'h-4 w-4' : 'h-6 w-6'" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -13,28 +13,36 @@
     </div>
 
     <template v-else-if="src">
+      <!-- Image, ou miniature d une video : chargee seulement quand la carte approche de l ecran. -->
+      <img
+        v-if="thumb || !isVideo"
+        :key="`image-${attempt}-${thumb}`"
+        ref="imageRef"
+        :src="thumb || src"
+        :alt="alt"
+        class="h-full w-full object-cover"
+        loading="lazy"
+        decoding="async"
+        @load="loaded = true"
+        @error="onImageError"
+      />
+      <!-- Avec miniature, la video n existe que pendant le survol. Sans miniature, elle sert elle-meme d apercu. -->
       <video
-        v-if="isVideo"
-        :key="attempt"
+        v-if="isVideo && (!thumb || previewing)"
+        :key="`video-${attempt}`"
         ref="videoRef"
         :src="src"
         class="h-full w-full object-cover"
+        :class="thumb ? ['absolute inset-0 transition-opacity', playing ? 'opacity-100' : 'opacity-0'] : ''"
+        :autoplay="previewing"
         muted
         loop
         playsinline
-        preload="metadata"
+        :preload="thumb ? 'auto' : 'metadata'"
         @loadedmetadata="onMetadata"
         @loadeddata="loaded = true"
-        @error="failed = true"
-      />
-      <img
-        v-else
-        :key="attempt"
-        :src="src"
-        :alt="alt"
-        class="h-full w-full object-cover"
-        @load="loaded = true"
-        @error="failed = true"
+        @playing="playing = true"
+        @error="onVideoError"
       />
       <!-- Chargement : squelette aux proportions du media. -->
       <div v-if="!loaded" class="absolute inset-0 animate-pulse bg-ui-subtle" role="status" aria-label="Chargement du média" />
@@ -42,24 +50,27 @@
 
     <div v-else class="flex h-full w-full items-center justify-center p-4 text-center text-xs text-ui-ink-muted font-ui">Pas de média</div>
 
+    <!-- La duree n est connue qu une fois la video chargee (au survol quand une miniature existe). -->
     <span
-      v-if="isVideo && duration && !failed && !compact"
+      v-if="isVideo && src && !failed && !compact"
       class="pointer-events-none absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-ui-ink/70 px-2 py-0.5 font-ui text-[11px] font-semibold text-white"
     >
       <svg class="h-2.5 w-2.5" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M2 1.2v7.6L8.4 5z" /></svg>
-      {{ formatDuration(duration) }}
+      <span class="sr-only">Vidéo</span>
+      <template v-if="duration">{{ formatDuration(duration) }}</template>
     </span>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { formatDuration, posterTime } from '~/utils/contentCards'
+import { thumbnailUrlFor } from '~/utils/mediaThumb'
 
 // Media d une carte. Les videos d une meme direction artistique s'ouvrent toutes sur la meme image : l apercu est donc
-// pris a 25 % de la duree (jamais l image 0). Pas de lecture automatique ; au survol, une pre-lecture muette
-// (desactivee si l utilisateur prefere moins d animations). Aucun fichier d apercu n est stocke : l image est
-// calculee dans le navigateur.
+// pris a 25 % de la duree (jamais l image 0). Quand la miniature enregistree existe, seule cette petite image est
+// chargee ; sinon l apercu est calcule dans le navigateur. Pas de lecture automatique ; au survol de la souris, une
+// pre-lecture muette (desactivee si l utilisateur prefere moins d animations).
 const props = defineProps({
   src: { type: String, default: '' },
   isVideo: { type: Boolean, default: false },
@@ -73,19 +84,65 @@ const loaded = ref(false)
 const attempt = ref(0)
 const duration = ref(0)
 const videoRef = ref(null)
+const imageRef = ref(null)
+const thumbMissing = ref(false)
+const previewing = ref(false)
+const playing = ref(false)
 let poster = 0
+
+const thumb = computed(() => (thumbMissing.value ? '' : thumbnailUrlFor(props.src)))
+
+watch(() => props.src, () => {
+  failed.value = false
+  loaded.value = false
+  duration.value = 0
+  thumbMissing.value = false
+  previewing.value = false
+  playing.value = false
+})
+
+function onImageError() {
+  // Pas de miniature : on retombe sur l original.
+  if (thumb.value) {
+    thumbMissing.value = true
+    loaded.value = false
+    previewing.value = false
+  } else {
+    failed.value = true
+  }
+}
+
+function onVideoError() {
+  if (thumb.value && loaded.value) previewing.value = false
+  else failed.value = true
+}
+
+// Une image rendue par le serveur peut avoir fini (ou echoue) avant que la page ne soit active.
+onMounted(() => {
+  const image = imageRef.value
+  if (!image?.complete || !image.getAttribute('src')) return
+  if (image.naturalWidth) loaded.value = true
+  else onImageError()
+})
 
 function onMetadata(event) {
   const video = event.target
   duration.value = Number.isFinite(video.duration) ? video.duration : 0
   poster = posterTime(video.duration)
-  if (poster > 0) video.currentTime = poster
+  if (!thumb.value && poster > 0) video.currentTime = poster
 }
 
-function onHover(on) {
-  const video = videoRef.value
-  if (!video || failed.value || !import.meta.client) return
+function onHover(event, on) {
+  // Au doigt, toucher la carte ouvre le detail : inutile de telecharger la video ici.
+  if (event.pointerType !== 'mouse' || !props.isVideo || failed.value || !import.meta.client) return
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+  if (thumb.value) {
+    previewing.value = on
+    if (!on) playing.value = false
+    return
+  }
+  const video = videoRef.value
+  if (!video) return
   if (on) {
     video.play().catch(() => {})
   } else {
@@ -97,6 +154,7 @@ function onHover(on) {
 function retry() {
   failed.value = false
   loaded.value = false
+  thumbMissing.value = false
   attempt.value += 1
 }
 </script>

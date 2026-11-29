@@ -120,3 +120,15 @@ Retirer `MEDIA_STORAGE=disk` et redémarrer. Les fichiers créés entre-temps re
   **Ne pas lancer de génération payante en local** : elle serait payée puis refusée à l'enregistrement.
   `MEDIA_ALLOW_DEV_WRITES=true` lève le blocage pour un test dont on supprime ensuite les données.
 - **Aucune sauvegarde n'est encore en place.**
+
+## Miniatures
+
+Chaque contenu (dossiers `generated/` et `imports/`) reçoit à son écriture une petite image `<fichier>.thumb.webp`
+(vidéo : image prise à 25 %). L'original n'est jamais modifié ; sans miniature, les pages affichent l'original. Elle est
+supprimée avec son contenu et sauvegardée avec les autres médias.
+
+Pour créer les miniatures manquantes (fichiers antérieurs, ou après la copie des anciens fichiers), sur le VPS :
+
+```bash
+cd /srv/saas/plotline && node scripts/make-thumbnails.mjs /srv/plotline-media
+```
