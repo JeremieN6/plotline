@@ -14,6 +14,7 @@ import {
 import { attachNewImages, finalizeFaceless, inBackground, logStep, makeIllustrationGenerator, pickIllustrations, renderFacelessFromPlan } from './facelessVideoJob.js';
 import { saveFacelessMedia } from './facelessMedia.js';
 import { normalizeFacelessStyle, readyPackEntries } from './facelessStyle.js';
+import { assertPlanMediaReadable, createMediaReader } from './facelessMedia.js';
 import {
   OWN_VOICE_MAX_WORDS, buildCleaningSystemPrompt, buildCleaningUserPrompt, buildCutFilter, buildKeepSegments,
   extendInstructionCuts, findImmediateRepeats, keptIndices, normalizeCleaning, numberedTranscript, remapDirectives, splitIntoScenes, tokenizeTranscript,
@@ -173,12 +174,16 @@ export async function produceOwnVoiceVideo({ audio, idea = '', persona, captions
   const directives = remapDirectives(cleaning.directives, kept);
   const planned = await plan({ scenes: sceneRanges, directives, idea, persona, captions, style: da, packEntries, illustrations, maxNew });
 
+  // Images deja enregistrees : verifiees avant les nouvelles images (payantes) et le montage.
+  const read = createMediaReader();
+  await assertPlanMediaReadable({ plan: planned, style: da, packEntries, illustrations, read });
+
   // Nouvelles images (payantes, autorisees et plafonnees en amont) : generees avant le rendu, comme en voix de synthese.
   const { plan: montage, available } = await attachNewImages({ plan: planned, illustrations, generateNewIllustrations, onStep });
 
   onStep('render');
   const voice = { audio: cleaned, words: cleanWords };
-  const { video, duration } = await render(montage, voice, { style: da, packEntries, illustrations: available });
+  const { video, duration } = await render(montage, voice, { style: da, packEntries, illustrations: available, read });
 
   return {
     video, plan: montage, voice, duration, style: da, packEntries, illustrationEntries: pickIllustrations(montage, available),

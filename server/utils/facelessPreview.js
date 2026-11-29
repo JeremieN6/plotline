@@ -1,7 +1,7 @@
 import { layoutFacelessTimelineFromTrack } from './facelessTimeline.js';
 import { buildFacelessHtml } from './facelessTemplate.js';
 import { enqueueRender, renderFacelessStills } from './facelessRenderer.js';
-import { loadPackAssets } from './facelessMedia.js';
+import { collectPlanAssets, drawablePackEntries } from './facelessMedia.js';
 import { normalizeFacelessStyle } from './facelessStyle.js';
 import { sanitizeFacelessScene } from './facelessPlanGenerator.js';
 import { stripAudioTags } from './audioTags.js';
@@ -84,14 +84,29 @@ export function buildPreviewPage(style, packEntries = {}) {
 }
 
 /**
+ * Les images d un apercu. Une image illisible est signalee a `onMissing` et remplacee par une image
+ * transparente : l apercu garde sa mise en page, sans rien y afficher.
+ */
+export async function loadPreviewAssets(plan, packEntries, readMedia, illustrations = {}, onMissing = () => {}) {
+  const { assets, missing } = await collectPlanAssets(plan, packEntries, readMedia, illustrations);
+  if (!missing.length) return assets;
+  onMissing(missing.map((item) => item.name));
+  const sharp = (await import('sharp')).default;
+  const blank = (width, height) => sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+  const [pose, image] = await Promise.all([blank(600, 600), blank(800, 600)]);
+  for (const item of missing) assets.set(item.path, item.type === 'pose' ? pose : image);
+  return assets;
+}
+
+/**
  * Rend les trois images et les assemble en une bande JPEG.
  * Les images du pack utilisees sont telechargees (`readMedia` injectable).
  * @returns {Promise<Buffer>} JPEG
  */
-export async function renderStylePreview({ style, packEntries = {}, readMedia } = {}) {
+export async function renderStylePreview({ style, packEntries = {}, readMedia, onMissing } = {}) {
   const normalized = normalizeFacelessStyle(style);
   const { html, times, plan } = buildPreviewPage(normalized, packEntries);
-  const assets = await loadPackAssets(plan, packEntries, readMedia);
+  const assets = await loadPreviewAssets(plan, drawablePackEntries(normalized, packEntries), readMedia, {}, onMissing);
   const { stills } = await enqueueRender(() => renderFacelessStills({ html, times, assets }));
 
   const sharp = (await import('sharp')).default;
@@ -145,10 +160,10 @@ export function buildScenePreviewPage(rawScene, { style, packEntries = {}, illus
  * Apercu d UNE scene : une image fixe JPEG, sans voix ni appel payant (un rendu Chromium).
  * @returns {Promise<Buffer>} JPEG
  */
-export async function renderScenePreview({ scene, style, packEntries = {}, illustrations = {}, readMedia } = {}) {
+export async function renderScenePreview({ scene, style, packEntries = {}, illustrations = {}, readMedia, onMissing } = {}) {
   const normalized = normalizeFacelessStyle(style);
   const { html, time, plan } = buildScenePreviewPage(scene, { style: normalized, packEntries, illustrations });
-  const assets = await loadPackAssets(plan, packEntries, readMedia, illustrations);
+  const assets = await loadPreviewAssets(plan, drawablePackEntries(normalized, packEntries), readMedia, illustrations, onMissing);
   const { stills } = await enqueueRender(() => renderFacelessStills({ html, times: [time], assets }));
   const sharp = (await import('sharp')).default;
   return sharp(stills[0].png).resize(405, 720).jpeg({ quality: 84 }).toBuffer();

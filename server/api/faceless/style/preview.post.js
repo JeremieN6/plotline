@@ -26,8 +26,9 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
-    const jpeg = await renderStylePreview({ style, packEntries });
-    return { image: `data:image/jpeg;base64,${jpeg.toString('base64')}` };
+    let missing = [];
+    const jpeg = await renderStylePreview({ style, packEntries, onMissing: (names) => { missing = names; } });
+    return { image: `data:image/jpeg;base64,${jpeg.toString('base64')}`, missing };
   } catch (error) {
     console.warn('[faceless-style] apercu impossible', error?.message);
     return sendError(event, createError({ statusCode: 500, statusMessage: 'Apercu impossible' }));

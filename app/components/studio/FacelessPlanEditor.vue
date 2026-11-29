@@ -71,6 +71,9 @@
               Image fixe de cette scène avec la DA de la vidéo, au moment où presque tout est affiché. Elle ne se met pas à jour toute seule : relance « Aperçu » après une modification.
             </p>
             <p v-else class="text-xs leading-5 text-ui-danger-ink">{{ previews[index].error }}</p>
+            <p v-if="previews[index].missing?.length" role="alert" class="text-xs font-semibold leading-5 text-ui-danger-ink">
+              Illisible, donc absent de l’aperçu : {{ previews[index].missing.join(', ') }}. La vidéo sera refusée tant que le plan s’en sert : réimporte ou retire les images ; pour une pose, choisis « Aucun avatar » sur la DA ou régénère-la (payant).
+            </p>
             <button type="button" class="text-xs font-semibold text-ui-ink-2 hover:underline" @click="closePreview(index)">Fermer l’aperçu</button>
           </div>
         </div>
@@ -409,7 +412,7 @@ async function showPreview(index) {
       method: 'POST',
       body: { scene: JSON.parse(JSON.stringify(scene)), profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
     })
-    previews.value = { ...previews.value, [index]: { image: result.image } }
+    previews.value = { ...previews.value, [index]: { image: result.image, missing: result.missing } }
   } catch (error) {
     previews.value = { ...previews.value, [index]: { error: error?.data?.statusMessage || error?.statusMessage || 'Aperçu impossible.' } }
   }

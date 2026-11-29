@@ -28,13 +28,15 @@ export default defineEventHandler(async (event) => {
   }
 
   try {
+    let missing = [];
     const jpeg = await renderScenePreview({
+      onMissing: (names) => { missing = names; },
       scene,
       style,
       packEntries: readyPackEntries(style),
       illustrations: profileId ? readyIllustrations(style) : {},
     });
-    return { image: `data:image/jpeg;base64,${jpeg.toString('base64')}` };
+    return { image: `data:image/jpeg;base64,${jpeg.toString('base64')}`, missing };
   } catch (error) {
     console.warn('[faceless-scene-preview] apercu impossible', error?.message);
     return sendError(event, createError({ statusCode: 500, statusMessage: 'Aperçu impossible, réessaie dans un instant.' }));

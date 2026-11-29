@@ -9,6 +9,7 @@ import { defaultFacelessStyle, pickStyleSlot } from '../../utils/facelessStyle.j
 import { loadPersonaStyle } from '../../utils/facelessStyleStore.js';
 import { describeIllustrationCost } from '../../utils/facelessIllustration.js';
 import { readyIllustrations, readyPackEntries } from '../../utils/facelessStyle.js';
+import { assertPlanMediaReadable } from '../../utils/facelessMedia.js';
 import { MAX_NEW_PER_VIDEO } from '../../data/facelessIllustrations.js';
 
 const MAX_IDEA_LENGTH = 2000;
@@ -110,6 +111,15 @@ export default defineEventHandler(async (event) => {
     }
     if (body?.illustrations?.confirmCost !== true) {
       return sendError(event, createError({ statusCode: 400, statusMessage: `Confirmation requise : jusqu a ${maxNew} image(s) payante(s), environ ${describeIllustrationCost(maxNew).usd} $ au maximum` }));
+    }
+  }
+
+  // Plan deja ecrit : les images qu il utilise sont verifiees tout de suite, avant de creer quoi que ce soit.
+  if (plan) {
+    try {
+      await assertPlanMediaReadable({ plan, style, packEntries: readyPackEntries(style), illustrations: persona ? readyIllustrations(style) : {} });
+    } catch (error) {
+      return sendError(event, createError({ statusCode: 409, statusMessage: error.message }));
     }
   }
 

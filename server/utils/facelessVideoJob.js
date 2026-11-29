@@ -7,7 +7,7 @@ import { finalizeContentWithVersion, markGenerationFailure } from './contentVers
 import { ELEVENLABS_V3_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
 import { applyNewImages, collectNewImageRequests, generateFacelessPlan, restoreSpokenText, retouchFacelessPlan, sanitizeFacelessPlan, spokenTextChanged } from './facelessPlanGenerator.js';
 import { facelessAssetFolder, generateIllustration } from './facelessIllustration.js';
-import { loadPackAssets, readFacelessMedia, saveFacelessMedia } from './facelessMedia.js';
+import { assertPlanMediaReadable, createMediaReader, drawablePackEntries, loadPackAssets, readFacelessMedia, saveFacelessMedia } from './facelessMedia.js';
 import { libraryEntryFor } from './facelessLogoLibrary.js';
 import { enqueueRender, mixFacelessAudio, renderFacelessVideo } from './facelessRenderer.js';
 import { finalizeSfx, sfxPaletteKey } from './facelessSfxPlan.js';
@@ -59,6 +59,16 @@ export function mergePackEntries(videoEntries, folderEntries) {
   const folder = folderEntries && typeof folderEntries === 'object' ? folderEntries : {};
   const video = videoEntries && typeof videoEntries === 'object' ? videoEntries : {};
   return { ...folder, ...video };
+}
+
+/** Pur : { adresse figee dans la video : adresse actuelle de la meme pose dans le dossier }, secours si illisible. */
+export function replacementUrls(entries, folderEntries) {
+  const out = {};
+  for (const [id, entry] of Object.entries(entries || {})) {
+    const current = folderEntries?.[id]?.url;
+    if (entry?.url && current && current !== entry.url) out[entry.url] = current;
+  }
+  return out;
 }
 
 /** Pur : DA et images d avatar d un renderSpec (anciennes versions : DA par defaut). */
@@ -128,7 +138,7 @@ export function makeIllustrationGenerator({ prisma, userId, persona, style, conc
  * Montage seul, a partir d un plan et d une voix deja produite (aucun appel
  * Claude ni ElevenLabs). `voice` = { audio: Buffer mp3, words }.
  */
-export async function renderFacelessFromPlan(plan, voice, { style = null, packEntries = {}, illustrations = {} } = {}) {
+export async function renderFacelessFromPlan(plan, voice, { style = null, packEntries = {}, illustrations = {}, read } = {}) {
   const da = style || normalizeFacelessStyle({});
   const dir = await mkdtemp(join(tmpdir(), 'plotline-faceless-'));
   try {
@@ -152,7 +162,7 @@ export async function renderFacelessFromPlan(plan, voice, { style = null, packEn
     const audioRaw = join(dir, 'mix.f32');
     await mixFacelessAudio([...timeline.voice.map((v) => ({ path: v.path, start: v.start, gain: 1 })), ...sfxTracks], timeline.duration, audioRaw);
 
-    const assets = await loadPackAssets(plan, packEntries, undefined, illustrations);
+    const assets = await loadPackAssets(plan, drawablePackEntries(da, packEntries), read, illustrations);
     const output = join(dir, 'faceless.mp4');
     await enqueueRender(() => renderFacelessVideo({
       html: buildFacelessHtml(timeline, { style: da, packEntries, illustrations }), timeline, audioRawPath: audioRaw, outputPath: output, assets,
@@ -218,6 +228,10 @@ export async function produceFacelessVideo({ idea, sourceText = '', direction = 
 
   if (givenPlan && plan.notices?.length) throw new Error(plan.notices.join(' '));
 
+  // Les images deja enregistrees que le montage devra relire : verifiees avant de payer image ou voix.
+  const read = createMediaReader();
+  await assertPlanMediaReadable({ plan, style: da, packEntries, illustrations, read });
+
   // Nouvelles images demandees par Claude (autorisees et plafonnees en amont) : generees AVANT la voix,
   // pour ne rien depenser de plus si une etape echoue.
   const attached = await attachNewImages({ plan, illustrations, generateNewIllustrations, onStep });
@@ -229,7 +243,7 @@ export async function produceFacelessVideo({ idea, sourceText = '', direction = 
   const voice = await synthesizePlanVoice(plan, voiceSettings);
 
   onStep('render');
-  const { video, duration } = await renderFacelessFromPlan(plan, voice, { style: da, packEntries, illustrations: available });
+  const { video, duration } = await renderFacelessFromPlan(plan, voice, { style: da, packEntries, illustrations: available, read });
   return { video, plan, voice, voiceSettings, duration, style: da, packEntries, illustrationEntries: pickIllustrations(plan, available) };
 }
 
@@ -247,10 +261,12 @@ export async function retouchFacelessVideo({ spec, instruction, plan: editedPlan
   // Changement de DA : le plan et la voix ne bougent pas, seul le montage est refait (ni Claude ni ElevenLabs).
   if (newStyle) {
     const entries = mergePackEntries(packEntries, readyPackEntries(newStyle));
-    const sameVoice = { audio: await readVoice(spec.voiceUrl), words: spec.words };
+    const read = createMediaReader(readFacelessMedia, replacementUrls(entries, folderPackEntries));
+    const audio = await assertPlanMediaReadable({ plan: spec.plan, style: newStyle, packEntries: entries, illustrations: known, read, voice: () => readVoice(spec.voiceUrl) });
+    const sameVoice = { audio, words: spec.words };
     onStep('voice-reused');
     onStep('render');
-    const montage = await renderFacelessFromPlan(spec.plan, sameVoice, { style: newStyle, packEntries: entries, illustrations: known });
+    const montage = await renderFacelessFromPlan(spec.plan, sameVoice, { style: newStyle, packEntries: entries, illustrations: known, read });
     return { video: montage.video, plan: spec.plan, voice: sameVoice, newVoice: false, duration: montage.duration, style: newStyle, packEntries: entries, illustrationEntries: pickIllustrations(spec.plan, known) };
   }
   if (rememberRule) style = appendStyleRule(style, instruction);
@@ -283,13 +299,16 @@ export async function retouchFacelessVideo({ spec, instruction, plan: editedPlan
   const plan = ownVoice ? restoreSpokenText(retouched, spec.plan) : retouched;
   const newVoice = spokenTextChanged(spec.plan, plan);
   if (newVoice && ownVoice) throw new Error(ownVoiceRefusal);
+  // Images (et voix, si elle est reutilisee) verifiees avant de payer une nouvelle voix.
+  const read = createMediaReader(readFacelessMedia, replacementUrls(packEntries, folderPackEntries));
+  const savedAudio = await assertPlanMediaReadable({ plan, style, packEntries, illustrations: known, read, voice: newVoice ? null : () => readVoice(spec.voiceUrl) });
   onStep(newVoice ? 'voice' : 'voice-reused');
   const voice = newVoice
     ? await synthesizePlanVoice(plan, spec.voice || spec.voiceId)
-    : { audio: await readVoice(spec.voiceUrl), words: spec.words };
+    : { audio: savedAudio, words: spec.words };
 
   onStep('render');
-  const { video, duration } = await renderFacelessFromPlan(plan, voice, { style, packEntries, illustrations: known });
+  const { video, duration } = await renderFacelessFromPlan(plan, voice, { style, packEntries, illustrations: known, read });
   return { video, plan, voice, newVoice, duration, style, packEntries, illustrationEntries: pickIllustrations(plan, known) };
 }
 

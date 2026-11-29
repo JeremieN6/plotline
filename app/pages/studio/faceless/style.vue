@@ -225,6 +225,9 @@
           </div>
           <p class="mt-1 text-xs text-ui-ink-muted">Trois images d’une vidéo type, avec tes réglages actuels (même non enregistrés). Gratuit.</p>
           <img v-if="preview" :src="preview" alt="Aperçu de la DA" class="mt-4 w-full max-w-3xl rounded-ui-card border border-ui-line">
+          <p v-if="preview && previewMissing.length" role="alert" class="mt-3 text-xs font-semibold leading-5 text-ui-danger-ink">
+            Illisible, donc absent de l’aperçu : {{ previewMissing.join(', ') }}. Une vidéo qui s’en sert sera refusée : choisis « Aucun avatar » ou régénère ces poses dans le dossier de la persona (payant).
+          </p>
           <p v-if="previewError" class="mt-3 text-xs text-ui-danger-ink">{{ previewError }}</p>
         </section>
       </template>
@@ -287,6 +290,7 @@ const removing = ref(false)
 const preview = ref('')
 const previewing = ref(false)
 const previewError = ref('')
+const previewMissing = ref([])
 
 const da = computed(() => drafts.value[slot.value])
 // Ecran autour des scenes, disponible dans toutes les DA (les DA d avant n ont que le cadre du Dashboard).
@@ -449,6 +453,7 @@ async function refreshPreview() {
   try {
     const result = await $fetch('/api/faceless/style/preview', { method: 'POST', body: { style: da.value, profileId: profileId.value || undefined } })
     preview.value = result.image
+    previewMissing.value = result.missing || []
   } catch (error) {
     previewError.value = error?.data?.statusMessage || 'Aperçu impossible.'
   } finally {
