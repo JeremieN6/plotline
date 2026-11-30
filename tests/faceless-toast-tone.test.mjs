@@ -10,7 +10,8 @@ import { sceneFieldsFor } from '../app/utils/facelessSceneFields.js';
 const chapter = (extra = {}) => ({
   say: 'Un chapitre.', layout: 'title', title: 'Étape', text: 'Une phrase', tab: 'Persona créé', start: 0, end: 4, words: [], items: [], sfx: [], beats: [], captionChunks: [], avatar: { beats: [] }, bg: 'main', captions: false, ...extra,
 });
-const html = (scene) => buildFacelessHtml({ scenes: [scene], duration: 4, voice: [], sfx: [] }, { style: defaultFacelessStyle('dashboard-bleu', 'MALE') });
+// `opening: false` : la notification d un chapitre se verifie hors de l ouverture de la video (elle y devient une pastille).
+const html = (scene) => buildFacelessHtml({ scenes: [scene], duration: 4, voice: [], sfx: [] }, { style: defaultFacelessStyle('dashboard-bleu', 'MALE'), opening: false });
 
 test('notification : seuls « good » et « info » sont gardes, le reste = croix rouge (vide)', () => {
   const clean = (tabTone) => sanitizeFacelessScene({ say: 'Texte.', layout: 'title', title: 'T', tab: 'x', tabTone }, {}).tabTone;

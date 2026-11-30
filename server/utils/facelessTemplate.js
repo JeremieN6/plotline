@@ -941,6 +941,8 @@ export function buildFacelessHtml(timeline, options = {}) {
     // Grille de logos qui s ajoutent au fil de la voix : la zone et l habillage (.logo-tile) sont ceux du modele.
     logoGrid: (images, box, opts = {}) => logoGridHtml(images, box, { fx, url: (id) => `${FACELESS_ASSET_ORIGIN}/illustration/${encodeURIComponent(id)}.jpg`, ...opts }),
     isLast: (scene) => (scene.__orig || scene) === timeline.scenes[timeline.scenes.length - 1],
+    // Premiere scene de la VIDEO (`options.opening: false` : apercu d une scene qui n est pas la premiere).
+    isOpening: (scene) => options.opening !== false && (scene.__orig || scene) === timeline.scenes[0],
     seed: nextSeed,
   };
   const bgFor = (scene) => (engine?.bg ? engine.bg(scene) : bgOf(scene));

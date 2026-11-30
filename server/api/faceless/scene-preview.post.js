@@ -33,6 +33,8 @@ export default defineEventHandler(async (event) => {
       onMissing: (names) => { missing = names; },
       scene,
       style,
+      // Seule la premiere scene du plan prend le dessin d ouverture de la video.
+      opening: body?.opening === true,
       packEntries: readyPackEntries(style),
       illustrations: profileId ? readyIllustrations(style) : {},
     });

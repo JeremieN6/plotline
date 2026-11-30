@@ -410,7 +410,7 @@ async function showPreview(index) {
   try {
     const result = await $fetch('/api/faceless/scene-preview', {
       method: 'POST',
-      body: { scene: JSON.parse(JSON.stringify(scene)), profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
+      body: { scene: JSON.parse(JSON.stringify(scene)), opening: index === 0, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
     })
     previews.value = { ...previews.value, [index]: { image: result.image, missing: result.missing } }
   } catch (error) {

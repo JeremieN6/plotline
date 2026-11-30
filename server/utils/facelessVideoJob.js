@@ -134,6 +134,11 @@ export function makeIllustrationGenerator({ prisma, userId, persona, style, conc
   };
 }
 
+/** Pur : en Dashboard la voix demarre sans blanc (la premiere seconde decide si l on reste) ; ailleurs, reglage d origine. */
+export function voiceLeadOptions(style) {
+  return style?.template === 'dashboard' ? { leadIn: 0 } : {};
+}
+
 /**
  * Montage seul, a partir d un plan et d une voix deja produite (aucun appel
  * Claude ni ElevenLabs). `voice` = { audio: Buffer mp3, words }.
@@ -150,7 +155,7 @@ export async function renderFacelessFromPlan(plan, voice, { style = null, packEn
       path: voicePath,
       duration: words.length ? words[words.length - 1].end : 0,
       words,
-    });
+    }, voiceLeadOptions(da));
 
     const sfxDir = resolveFacelessSfxDir();
     // Palette de la DA, espacement et coupe des sons : voir facelessSfxPlan.js.

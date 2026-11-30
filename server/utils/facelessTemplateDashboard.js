@@ -152,7 +152,7 @@ function cardFx(ctx, { inner, at = 0, id, follow, y = TOP, gap = GAP, cls = '', 
 let frontHtml = '';
 
 /** Avatar illustre, en bas a droite, DEVANT les cartes : un buste monte du bas de l ecran, une tete a le bas fondu. */
-function avatar(ctx, scene) {
+function avatar(ctx, scene, { opening = false } = {}) {
   if (ctx.noAvatar) return '';
   const settings = scene.avatar || {};
   if (settings.hidden) return '';
@@ -162,11 +162,12 @@ function avatar(ctx, scene) {
     const visual = ctx.avatarVisual(beat, settings);
     const flip = beat.flip ?? settings.flip ?? false;
     const body = visual.mode === 'body';
-    const w = body ? 440 : 480;
+    // Ouverture : avatar en grand, centre, present des la premiere image.
+    const w = opening ? (body ? 660 : 740) : (body ? 440 : 480);
     const h = Math.round(w * (body ? 580 / 420 : 320 / 340));
     return ctx.fx(`<div class="avatar m-${visual.mode}${flip ? ' flip' : ''}">${visual.html}</div>`, {
-      x: 1080 - 50 - w, y: (body ? 1920 : 1860) - h, w, h,
-      enter: i === 0 ? 'rise-soft' : 'instant', fixedEnter: true, at: i === 0 ? 0.15 : beat.at, until, rot: 0, boil: 0, z: 6,
+      x: opening ? Math.round((1080 - w) / 2) : 1080 - 50 - w, y: (body ? 1920 : 1860) - h, w, h,
+      enter: i === 0 && !opening ? 'rise-soft' : 'instant', fixedEnter: true, at: i === 0 ? (opening ? 0 : 0.15) : beat.at, until, rot: 0, boil: 0, z: 6,
     });
   }).join('');
   if (!ctx.style.screenFrame) return html;
@@ -288,6 +289,36 @@ const LAYOUTS = {
   },
 };
 
+// ---------- Ouverture de la video ----------
+// La premiere image decide si l on reste : la phrase d accroche y est ENTIERE, tres grande et centree (aucun mot qui
+// attend la voix, aucune carte vide), avec l avatar en grand deja en place.
+const OPENING_LAYOUTS = ['hook', 'title', 'avatar'];
+const openingText = (scene) => String(scene?.text || scene?.title || '').trim();
+
+/**
+ * Pur : cette scene, placee en premier, peut-elle prendre le dessin d ouverture ? Il faut une mise en page de texte avec
+ * quelque chose a ecrire ; une accroche avec des comparaisons garde son dessin (elles ne doivent pas disparaitre).
+ */
+export function canOpen(scene) {
+  if (!OPENING_LAYOUTS.includes(scene?.layout) || !openingText(scene)) return false;
+  return !(scene.layout === 'hook' && scene.compare?.length);
+}
+
+function openingScene(scene, ctx, box) {
+  const text = openingText(scene);
+  const withAvatar = !ctx.noAvatar && !scene.avatar?.hidden;
+  const words = revealUnits(text)
+    .map((unit) => (unit.br ? '<br>' : `<span${unit.kw ? ' class="okw"' : ''}>${esc(unit.text)}</span>`))
+    .join(' ');
+  const tone = scene.layout === 'title' ? ({ alert: 'alert', good: 'good', info: 'neutral' })[toastKind(scene)] : pillTone(scene.tab);
+  const chip = scene.tab && scene.layout !== 'avatar' ? `<div class="prow"><span class="pill ${tone}">${esc(scene.tab)}</span></div>` : '';
+  const kicker = scene.layout === 'title' && scene.text ? label(scene.title) : '';
+  const inner = `<div class="opbox" style="height:${box.h}px"><div class="gcard">${chip}${kicker}`
+    + `<div class="gh op" data-fit-w="${INNER_W}" data-fit-h="${withAvatar ? 440 : 760}" style="font-size:176px">${words}</div></div></div>`;
+  return ctx.fx(inner, { x: X, y: box.y, w: W, h: box.h, enter: 'instant', fixedEnter: true, at: 0, rot: 0, boil: 0, z: 3 })
+    + (withAvatar ? avatar(ctx, scene, { opening: true }) : '');
+}
+
 /** Fond de la scene : papier gris froid, bleu nuit pour l appel a l action si le plan le demande. */
 export function dashboardBg(scene) {
   return scene.bg === 'dark' ? 'dark' : 'main';
@@ -307,6 +338,9 @@ export const FRAME_BOX = {
   stack: [440, 1340],
   // ... et sur une seule rangee (2 ou 3 logos).
   stackRow: [600, 1200],
+  // Ouverture : avec un avatar la fenetre est fixee en haut (l avatar se pose dessous, devant elle) ; sans, elle est centree.
+  opening: [320, 1060],
+  openingSolo: [500, 1500],
 };
 
 /** Pur : geometrie de la fenetre d une mise en page : hauteur d ecran, hauteur totale, haut de la fenetre. */
@@ -315,7 +349,7 @@ export function screenFrameGeometry(kind) {
   const boxH = Math.max(bottom - top, Math.round(SCREEN_FRAME.minScreen / SCREEN_SCALE));
   const screenH = Math.round(boxH * SCREEN_SCALE);
   const height = SCREEN_FRAME.bar + screenH;
-  return { boxTop: top, boxH, screenH, height, y: Math.max(330, Math.round(1000 - height / 2)) };
+  return { boxTop: top, boxH, screenH, height, y: kind === 'opening' ? 320 : Math.max(330, Math.round(1000 - height / 2)) };
 }
 
 /** Pur : adresse affichee dans la barre de la fenetre (champ `tab` de la scene, sinon l adresse par defaut). */
@@ -375,6 +409,16 @@ export function dashboardScene(scene, ctx) {
     frontHtml = '';
     return html;
   }
+  if (ctx.isOpening?.(scene) && canOpen(scene)) {
+    if (!ctx.style.screenFrame) return openingScene(scene, ctx, { y: 320, h: 720 });
+    frontHtml = '';
+    const frame = !ctx.noAvatar && !scene.avatar?.hidden ? 'opening' : 'openingSolo';
+    const g = screenFrameGeometry(frame);
+    const framed = screenWindow(ctx, openingScene(scene, ctx, { y: g.boxTop, h: g.boxH }), frame, scene.bg === 'dark', windowAddress(scene));
+    const ahead = frontHtml;
+    frontHtml = '';
+    return framed + ahead;
+  }
   const kind = LAYOUTS[scene.layout] ? scene.layout : 'avatar';
   const layout = LAYOUTS[kind];
   if (!ctx.style.screenFrame) return layout(scene, ctx);
@@ -412,6 +456,10 @@ body{background:${p.background};font-family:"${fontFamily}",${emojiFonts},sans-s
 .lab{font-family:"${monoFamily}",monospace;font-size:26px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--gray);margin-bottom:22px}
 .gh{font-weight:700;letter-spacing:-.035em;line-height:1.04;color:var(--ink)}
 .gh .kw{color:var(--gray)}
+.opbox{display:flex;flex-direction:column;justify-content:center;width:100%}
+.gh.op{text-align:center;line-height:1.02}
+.gh.op .okw{color:var(--accent)}
+.opbox .lab,.opbox .prow{text-align:center}
 .prow{margin-bottom:26px}
 .pill{white-space:nowrap;flex:0 0 auto;display:inline-flex;align-items:center;gap:12px;border-radius:999px;padding:10px 26px;font-size:30px;font-weight:600;line-height:1.1}
 .pill::before{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}

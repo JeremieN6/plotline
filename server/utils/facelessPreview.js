@@ -148,21 +148,21 @@ export function buildScenePreview(rawScene, { style, packEntries = {}, illustrat
 }
 
 /** Pur : { html, time } de l apercu d une scene (instant choisi quand presque tout est entre a l ecran). */
-export function buildScenePreviewPage(rawScene, { style, packEntries = {}, illustrations = {} } = {}) {
+export function buildScenePreviewPage(rawScene, { style, packEntries = {}, illustrations = {}, opening = false } = {}) {
   const { plan, track } = buildScenePreview(rawScene, { style, packEntries, illustrations });
   const timeline = layoutFacelessTimelineFromTrack(plan, track, { leadIn: 0, gap: 0, tail: 0.6, visualLead: 0 });
   const first = timeline.scenes[0];
   const time = Number(Math.min(first.end - 0.05, first.start + 0.85 * (first.end - first.start)).toFixed(2));
-  return { html: buildFacelessHtml(timeline, { style, packEntries, illustrations }), time, plan };
+  return { html: buildFacelessHtml(timeline, { style, packEntries, illustrations, opening }), time, plan };
 }
 
 /**
  * Apercu d UNE scene : une image fixe JPEG, sans voix ni appel payant (un rendu Chromium).
  * @returns {Promise<Buffer>} JPEG
  */
-export async function renderScenePreview({ scene, style, packEntries = {}, illustrations = {}, readMedia, onMissing } = {}) {
+export async function renderScenePreview({ scene, style, packEntries = {}, illustrations = {}, readMedia, onMissing, opening = false } = {}) {
   const normalized = normalizeFacelessStyle(style);
-  const { html, time, plan } = buildScenePreviewPage(scene, { style: normalized, packEntries, illustrations });
+  const { html, time, plan } = buildScenePreviewPage(scene, { style: normalized, packEntries, illustrations, opening });
   const assets = await loadPreviewAssets(plan, drawablePackEntries(normalized, packEntries), readMedia, illustrations, onMissing);
   const { stills } = await enqueueRender(() => renderFacelessStills({ html, times: [time], assets }));
   const sharp = (await import('sharp')).default;
