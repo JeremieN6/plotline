@@ -96,7 +96,7 @@ test('plan : "stat", "tab" et "compare" nettoyes ; un "stat" sans chiffre retomb
 });
 
 test('buildFacelessHtml fenetre : fenetres, deux polices, etiquette des sous-titres, aucun element du modele classique', () => {
-  const html = buildFacelessHtml(timelineOf(SCENES), { style: defaultFacelessStyle('fenetre-orange', 'MALE') });
+  const html = buildFacelessHtml(timelineOf(SCENES), { style: defaultFacelessStyle('fenetre-orange', 'MALE'), opening: false });
   assert.match(html, /class="win"/);
   assert.match(html, /monsite\.fr/);
   assert.match(html, /font-family:"Bricolage Grotesque"/);

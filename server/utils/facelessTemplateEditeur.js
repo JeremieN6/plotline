@@ -7,6 +7,7 @@
  */
 
 import { compareWidths, esc, parseCountable, revealTimes, revealUnits } from './facelessTemplateFenetre.js';
+import { canOpen, joinOpeningWords, openingText } from './facelessOpening.js';
 
 const PANEL_X = 90;
 const PANEL_W = 900;
@@ -114,10 +115,10 @@ function codeHtml(ctx, lines, { starts, cps }, active) {
 }
 
 /** Panneau d editeur (onglet + code). */
-function panel(ctx, { id, tab, inner, y = TOP, fit = true }) {
+function panel(ctx, { id, tab, inner, y = TOP, fit = true, still = false }) {
   // Une ligne trop longue reduit tout le code : rien n est jamais coupe a droite du panneau.
   const html = `<div class="panel"><div class="ptab"><span class="pdot"></span><span>${esc(tab)}</span></div><div class="pbody"${fit ? ` data-fit-w="${PANEL_W - 4}"` : ''}>${inner}</div></div>`;
-  return ctx.fx(html, { x: PANEL_X, y, w: PANEL_W, enter: 'rise-panel', fixedEnter: true, rot: 0, boil: 0, z: 2, id });
+  return ctx.fx(html, { x: PANEL_X, y, w: PANEL_W, enter: still ? 'instant' : 'rise-panel', fixedEnter: true, rot: 0, boil: 0, z: 2, id });
 }
 
 /** Phrase de conclusion (Sora 800), mot par mot ; le mot cle prend une couleur. */
@@ -139,19 +140,19 @@ function hasBubble(ctx, scene) {
   return !ctx.noAvatar && !(scene.avatar || {}).hidden;
 }
 
-function bubble(ctx, scene, { follow, gap = -120, y = 0, size = 480, cx = 540, id } = {}) {
+function bubble(ctx, scene, { follow, gap = -120, y = 0, size = 480, cx = 540, id, still = false } = {}) {
   if (ctx.noAvatar) return '';
   const settings = scene.avatar || {};
   if (settings.hidden) return '';
   const beats = scene.beats?.length ? scene.beats : [{ at: 0, expr: settings.expr || 'neutral' }];
   const box = { x: Math.round(cx - size / 2), y, w: size, h: size, fixedEnter: true, rot: 0, boil: 0, follow, gap };
-  const ring = ctx.fx('<div class="ring"></div>', { ...box, enter: 'bubble', z: 7, id });
+  const ring = ctx.fx('<div class="ring"></div>', { ...box, enter: still ? 'instant' : 'bubble', z: 7, id });
   const images = beats.map((beat, i) => {
     const until = i + 1 < beats.length ? beats[i + 1].at : undefined;
     const visual = ctx.avatarVisual(beat, settings);
     const flip = beat.flip ?? settings.flip ?? false;
     return ctx.fx(`<div class="bub"><div class="avatar m-${visual.mode}${flip ? ' flip' : ''}">${visual.html}</div></div>`, {
-      ...box, enter: i === 0 ? 'bubble' : 'instant', at: beat.at, until, z: 6,
+      ...box, enter: i === 0 && !still ? 'bubble' : 'instant', at: beat.at, until, z: 6,
     });
   }).join('');
   return ring + images;
@@ -282,8 +283,23 @@ function phraseWords(scene, text, kwColor) {
     : `<span class="wd${unit.kw ? ' kw' : ''}" data-enter="blur-up" data-at="${times[i]}" data-rot="0" data-boil="0"${unit.kw ? ` style="color:${kwColor}"` : ''}>${esc(unit.text)}</span>`)).join(' ');
 }
 
+// Ouverture de la video : la phrase entiere des la premiere image, en tres grand dans le panneau (a la place du code
+// qui se tape), grande bulle d avatar dessous, tout deja en place.
+function openingScene(scene, ctx) {
+  const withAvatar = hasBubble(ctx, scene);
+  const words = joinOpeningWords(revealUnits(openingText(scene)), (unit) => `<span${unit.kw ? ` style="color:${ctx.style.palette.accent}"` : ''}>${esc(unit.text)}</span>`);
+  const title = scene.layout === 'title' && scene.text && scene.title ? noMarks(scene.title) : '';
+  const comment = title ? `<div class="opcom">// ${esc(title)}</div>` : '';
+  const html = '<div class="opbox">'
+    + `<div class="panel"><div class="ptab"><span class="pdot"></span><span>${esc(scene.tab || 'idee.js')}</span></div>`
+    + `<div class="opbody">${comment}<div class="concl center op" data-fit-w="${PANEL_W - 90}" data-fit-h="${withAvatar ? 440 : 760}" style="font-size:150px">${words}</div></div></div></div>`;
+  return ctx.fx(html, { x: PANEL_X, y: 300, w: PANEL_W, h: 740, enter: 'instant', fixedEnter: true, rot: 0, boil: 0, z: 2 })
+    + (withAvatar ? bubble(ctx, scene, { y: 1100, size: 620, cx: 540, still: true }) : '');
+}
+
 /** HTML d une scene pour le modele Editeur. */
 export function editeurScene(scene, ctx) {
+  if (ctx.isOpening?.(scene) && canOpen(scene, { drawsCompare: false })) return openingScene(scene, ctx);
   const layout = LAYOUTS[scene.layout] || LAYOUTS.avatar;
   return layout(scene, ctx);
 }
@@ -317,6 +333,10 @@ body{background:${p.background};font-family:"${fontFamily}",${emojiFonts},sans-s
 .cursor{display:inline-block;width:.58em;height:1.1em;background:var(--accent);visibility:hidden}
 .concl{font-weight:800;line-height:1.05;letter-spacing:-.03em;color:var(--text)}
 .concl.center{text-align:center}
+.opbox{display:flex;flex-direction:column;justify-content:center;width:100%;height:100%}
+.opbody{padding:50px 44px 60px}
+.opcom{font-family:"${monoFamily}",monospace;font-size:30px;color:#8b91ab;text-align:center;margin-bottom:24px}
+.concl.op{width:100%}
 .term .pbody{padding:44px 44px 54px}
 .cmd{font-family:"${monoFamily}",monospace;font-size:44px;color:#8b91ab;white-space:pre}
 .tword{display:flex;align-items:center;gap:22px;margin-top:30px}

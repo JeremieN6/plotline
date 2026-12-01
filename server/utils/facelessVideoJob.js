@@ -17,6 +17,7 @@ import { updateProfileStyle } from './facelessStyleStore.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
 import { buildFacelessHtml } from './facelessTemplate.js';
 import { layoutFacelessTimelineFromTrack } from './facelessTimeline.js';
+import { OPENING_TEMPLATES } from './facelessOpening.js';
 import { normalizeErrorMessage, saveGeneratedVideoBuffer } from './videoGeneration.js';
 
 /**
@@ -134,9 +135,9 @@ export function makeIllustrationGenerator({ prisma, userId, persona, style, conc
   };
 }
 
-/** Pur : en Dashboard la voix demarre sans blanc (la premiere seconde decide si l on reste) ; ailleurs, reglage d origine. */
+/** Pur : avec une ouverture, la voix demarre sans blanc (la premiere seconde decide si l on reste) ; ailleurs, reglage d origine. */
 export function voiceLeadOptions(style) {
-  return style?.template === 'dashboard' ? { leadIn: 0 } : {};
+  return OPENING_TEMPLATES.includes(style?.template) ? { leadIn: 0 } : {};
 }
 
 /**

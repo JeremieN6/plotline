@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { canOpen } from '../server/utils/facelessTemplateDashboard.js';
+import { canOpen, joinOpeningWords } from '../server/utils/facelessOpening.js';
+import { engineSfx } from '../server/utils/facelessSfxEvents.js';
 import { buildFacelessHtml } from '../server/utils/facelessTemplate.js';
 import { defaultFacelessStyle } from '../server/utils/facelessStyle.js';
 import { voiceLeadOptions } from '../server/utils/facelessVideoJob.js';
@@ -41,7 +42,39 @@ test('ouverture : la deuxieme scene et l apercu d une scene qui n est pas la pre
   assert.doesNotMatch(markup(preview(false)), /class="gh op"/);
 });
 
-test('ouverture : la voix demarre sans blanc en Dashboard seulement', () => {
-  assert.deepEqual(voiceLeadOptions(style), { leadIn: 0 });
-  assert.deepEqual(voiceLeadOptions(defaultFacelessStyle('cahier-bleu', 'MALE')), {});
+test('ouverture : la voix demarre sans blanc pour les trois modeles qui ont une ouverture', () => {
+  for (const preset of ['dashboard-bleu', 'fenetre-orange', 'editeur-jaune']) assert.deepEqual(voiceLeadOptions(defaultFacelessStyle(preset, 'MALE')), { leadIn: 0 });
+  for (const preset of ['cahier-bleu', 'brutal-fluo', 'papercraft-pastel']) assert.deepEqual(voiceLeadOptions(defaultFacelessStyle(preset, 'MALE')), {});
+});
+
+test('ouverture Fenetre et Editeur : phrase entiere, rien qui entre ou se tape, deuxieme scene inchangee', () => {
+  for (const preset of ['fenetre-orange', 'editeur-jaune']) {
+    const da = defaultFacelessStyle(preset, 'MALE', { avatar: 'svg' });
+    const render = (scenes) => markup(buildFacelessHtml({ scenes, duration: 6, voice: [], sfx: [] }, { style: da }));
+    const first = render([scene()]);
+    assert.match(first, /class="(say op|concl center op)"/, preset);
+    assert.match(first, /cassé/, preset);
+    assert.doesNotMatch(first, /class="wd|data-type-at/, preset);
+    const entries = [...first.matchAll(/data-enter="([a-z-]+)" data-at="([\d.]+)"/g)];
+    assert.ok(entries.length >= 2, preset);
+    assert.ok(entries.every(([, enter, at]) => enter === 'instant' && Number(at) === 0), preset);
+    const two = render([scene(), scene({ start: 3, end: 6 })]);
+    assert.equal(two.split(/class="(?:say op|concl center op)"/).length, 2, preset);
+  }
+});
+
+test('ouverture : la ponctuation francaise reste collee a son mot', () => {
+  const units = ['Ton', 'site', ':', '«', 'IA', '»', '!'].map((text) => ({ text }));
+  assert.equal(joinOpeningWords(units, (u) => u.text), 'Ton site&nbsp;: «&nbsp;IA&nbsp;»&nbsp;!');
+});
+
+test('ouverture : une accroche avec comparaisons n est gardee telle quelle que par le modele qui les dessine', () => {
+  const compared = scene({ compare: [{ label: 'a', value: '1' }, { label: 'b', value: '2' }] });
+  assert.equal(canOpen(compared), false);
+  assert.equal(canOpen(compared, { drawsCompare: false }), true);
+});
+
+test('ouverture Editeur : pas de bruit de frappe puisque rien ne se tape ; il reste sur les scenes suivantes', () => {
+  const sounds = engineSfx([scene(), scene({ start: 3, end: 6 })], { template: 'editeur' });
+  assert.deepEqual(sounds.filter((s) => s.role === 'write').map((s) => s.scene), [1]);
 });

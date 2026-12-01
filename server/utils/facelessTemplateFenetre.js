@@ -8,6 +8,8 @@
  * (pas d import croise). Toutes les animations sont des fonctions du temps (voir le runtime).
  */
 
+import { canOpen, joinOpeningWords, openingText } from './facelessOpening.js';
+
 // Fenetre : x 80, largeur 900, haut y 470 ; hauteur selon la scene, bas max y 1650.
 const WIN_X = 80;
 const WIN_W = 900;
@@ -30,6 +32,7 @@ const SPOTS = {
   avatar: { cx: 540, head: { w: 640, bottom: 1800 }, body: 680 },
   photo: { cx: 190, head: { w: 340, bottom: 1760 }, body: 360 },
   logo: { cx: 540, head: { w: 520, bottom: 1700 }, body: 560 },
+  opening: { cx: 540, head: { w: 640, bottom: 1800 }, body: 660 },
 };
 
 const SCREEN = '#0e0e10';
@@ -142,12 +145,13 @@ function countAttrs(value, at) {
   return ` data-count-at="${at}" data-count-to="${c.number}" data-count-dec="${c.decimals}" data-count-pre="${esc(c.prefix)}" data-count-suf="${esc(c.suffix)}"`;
 }
 
-function windowBox(ctx, { h, y = WIN_TOP, tab = '', inner, screenClass = '' }) {
+function windowBox(ctx, { h, y = WIN_TOP, tab = '', inner, screenClass = '', still = false }) {
   const html = `<div class="win" style="height:${h}px">`
     + '<div class="win-bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>'
     + `<span class="win-tab">${esc(tab)}</span></div>`
     + `<div class="win-screen ${screenClass}">${inner}</div></div>`;
-  return ctx.fx(html, { x: WIN_X, y, w: WIN_W, h, enter: 'window', fixedEnter: true, z: 2, boil: 0, data: { exit: 'shrink' } });
+  // `still` : la fenetre est la des la premiere image (ouverture), sans entree en fondu.
+  return ctx.fx(html, { x: WIN_X, y, w: WIN_W, h, enter: still ? 'instant' : 'window', fixedEnter: true, z: 2, boil: 0, data: { exit: 'shrink' } });
 }
 
 function avatar(ctx, scene, spotKey) {
@@ -168,7 +172,7 @@ function avatar(ctx, scene, spotKey) {
     // Premiere image : l avatar monte (ressort) ; changement de pose : instantane, sur le mot repere.
     return ctx.fx(`<div class="avatar m-${visual.mode}${flip ? ' flip' : ''}">${visual.html}</div>`, {
       x: Math.round(spot.cx - w / 2), y: bottom - h, w, h,
-      enter: i === 0 ? 'peek' : 'instant', fixedEnter: true, at: beat.at, until, rot: 0, boil: 0, z: 5, data: { breathe: 6 },
+      enter: i === 0 && spotKey !== 'opening' ? 'peek' : 'instant', fixedEnter: true, at: beat.at, until, rot: 0, boil: 0, z: 5, data: { breathe: 6 },
     });
   }).join('');
 }
@@ -265,8 +269,21 @@ const LAYOUTS = {
   },
 };
 
+// Ouverture de la video : la phrase entiere des la premiere image, en tres grand dans la fenetre, grand avatar devant.
+function openingScene(scene, ctx) {
+  const withAvatar = !ctx.noAvatar && !scene.avatar?.hidden;
+  const h = withAvatar ? 760 : 1000;
+  const words = joinOpeningWords(revealUnits(openingText(scene)), (unit) => `<span${unit.kw ? ' class="kw-label"' : ''}>${esc(unit.text)}</span>`);
+  const title = scene.layout !== 'avatar' && scene.text && scene.title ? String(scene.title).replace(/\*\*/g, '') : '';
+  const kicker = title ? `<div class="kicker accent">// ${esc(title)}</div>` : '';
+  const inner = `${kicker}<div class="say op" data-fit-w="${SCREEN_INNER_W}" data-fit-h="${screenInnerH(h) - (kicker ? 60 : 0)}" style="font-size:170px">${words}</div>`;
+  return windowBox(ctx, { h, y: withAvatar ? 340 : 460, tab: tabOf(scene), inner, screenClass: 'center', still: true })
+    + (withAvatar ? avatar(ctx, scene, 'opening') : '');
+}
+
 /** HTML d une scene (fond compris) pour le modele Fenetre. */
 export function fenetreScene(scene, ctx) {
+  if (ctx.isOpening?.(scene) && canOpen(scene, { drawsCompare: false })) return openingScene(scene, ctx);
   const layout = LAYOUTS[scene.layout] || LAYOUTS.avatar;
   return layout(scene, ctx);
 }
@@ -297,6 +314,9 @@ body{background:${p.background};font-family:"${fontFamily}",${emojiFonts},sans-s
 .kicker{font-family:"${monoFamily}",monospace;font-size:28px;font-weight:500;color:${MUTED};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kicker.accent{color:var(--accent2)}
 .say{font-weight:800;line-height:1.04;letter-spacing:-.03em;font-stretch:90%}
+.say.op{width:100%;text-align:center;line-height:1.1}
+/* L etiquette du mot cle reste un seul bloc : jamais coupee en deux morceaux decales. */
+.say.op .kw-label{display:inline-block}
 .kw-label{background:var(--dom);color:#fff;border-radius:18px;padding:0 .2em;margin:.04em 0}
 .kw-color{color:var(--accent2)}
 .rows{display:flex;flex-direction:column;gap:22px;font-size:64px}

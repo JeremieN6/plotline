@@ -9,6 +9,7 @@
  */
 
 import { logoRows, logoTileCss } from './facelessLogoGrid.js';
+import { canOpen, joinOpeningWords, openingText } from './facelessOpening.js';
 import { esc, parseCountable, revealTimes, revealUnits, spokenAt } from './facelessTemplateFenetre.js';
 import { pace } from './facelessTemplateEditeur.js';
 
@@ -289,27 +290,11 @@ const LAYOUTS = {
   },
 };
 
-// ---------- Ouverture de la video ----------
-// La premiere image decide si l on reste : la phrase d accroche y est ENTIERE, tres grande et centree (aucun mot qui
-// attend la voix, aucune carte vide), avec l avatar en grand deja en place.
-const OPENING_LAYOUTS = ['hook', 'title', 'avatar'];
-const openingText = (scene) => String(scene?.text || scene?.title || '').trim();
-
-/**
- * Pur : cette scene, placee en premier, peut-elle prendre le dessin d ouverture ? Il faut une mise en page de texte avec
- * quelque chose a ecrire ; une accroche avec des comparaisons garde son dessin (elles ne doivent pas disparaitre).
- */
-export function canOpen(scene) {
-  if (!OPENING_LAYOUTS.includes(scene?.layout) || !openingText(scene)) return false;
-  return !(scene.layout === 'hook' && scene.compare?.length);
-}
-
+// ---------- Ouverture de la video (regle commune : facelessOpening.js) ----------
 function openingScene(scene, ctx, box) {
   const text = openingText(scene);
   const withAvatar = !ctx.noAvatar && !scene.avatar?.hidden;
-  const words = revealUnits(text)
-    .map((unit) => (unit.br ? '<br>' : `<span${unit.kw ? ' class="okw"' : ''}>${esc(unit.text)}</span>`))
-    .join(' ');
+  const words = joinOpeningWords(revealUnits(text), (unit) => `<span${unit.kw ? ' class="okw"' : ''}>${esc(unit.text)}</span>`);
   const tone = scene.layout === 'title' ? ({ alert: 'alert', good: 'good', info: 'neutral' })[toastKind(scene)] : pillTone(scene.tab);
   const chip = scene.tab && scene.layout !== 'avatar' ? `<div class="prow"><span class="pill ${tone}">${esc(scene.tab)}</span></div>` : '';
   const kicker = scene.layout === 'title' && scene.text ? label(scene.title) : '';

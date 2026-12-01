@@ -10,6 +10,7 @@
  */
 
 import { pace } from './facelessTemplateEditeur.js';
+import { canOpen } from './facelessOpening.js';
 import { FACELESS_SFX_PALETTES } from '../data/facelessSfxPalettes.js';
 
 // Son de chaque role pour la palette "full" (DA personnalisee ou papercraft : les sons d origine).
@@ -101,7 +102,10 @@ export function engineSfx(scenes, style, paletteKey = 'full') {
   const palette = FACELESS_SFX_PALETTES[paletteKey];
   const out = [];
   (scenes || []).forEach((scene, index) => {
+    // Ouverture de l Editeur : la phrase est deja affichee, aucun code ne se tape, donc pas de bruit de frappe.
+    const noTyping = index === 0 && style?.template === 'editeur' && canOpen(scene, { drawsCompare: false });
     for (const event of sceneSoundEvents(scene, { template: style?.template })) {
+      if (noTyping && event.role === 'write') continue;
       // Un son CHOISI par le createur (defile d images) passe tel quel, meme hors de la palette de la DA.
       const name = event.name || (palette ? palette.byRole[event.role] : FULL_BY_ROLE[event.role]);
       if (!name) continue;
