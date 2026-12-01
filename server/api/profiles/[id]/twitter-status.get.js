@@ -1,3 +1,5 @@
+import { isXConfigured } from '../../../utils/xApi.js';
+
 let prismaClient;
 
 async function getPrisma() {
@@ -13,49 +15,24 @@ async function getPrisma() {
   return prismaClient;
 }
 
+/** Compte X relie au profil : jamais les jetons. */
 export default defineEventHandler(async (event) => {
-  try {
-    const id = event.context?.params?.id;
-    if (!id) {
-      return sendError(event, createError({ statusCode: 400, statusMessage: 'Parametre id requis' }));
-    }
+  const id = event.context?.params?.id;
+  const prisma = await getPrisma();
+  const { requireAuthUser } = await import('../../../utils/auth.js');
+  const user = await requireAuthUser(event);
 
-    const prisma = await getPrisma();
-    const authModule = await import('../../../utils/auth.js');
-    const user = await authModule.requireAuthUser(event);
-    const influencer = await prisma.profile.findFirst({
-      where: {
-        id,
-        userId: user.id,
-      },
-      select: {
-        id: true,
-        twitterUsername: true,
-      },
-    });
-
-    if (!influencer) {
-      return sendError(event, createError({ statusCode: 404, statusMessage: 'Influenceuse introuvable' }));
-    }
-
-    const { getTwitterSession } = await import('../../../utils/twitterSession.js');
-    const connected = await getTwitterSession(id);
-
-    return {
-      connected,
-      username: influencer.twitterUsername || null,
-    };
-  } catch (err) {
-    return sendError(
-      event,
-      createError({
-        statusCode: 500,
-        statusMessage: 'Verification du statut Twitter impossible',
-        data: {
-          code: err?.code,
-          message: err?.message,
-        },
-      }),
-    );
+  const profile = await prisma.profile.findFirst({
+    where: { id: String(id || ''), userId: user.id },
+    select: { id: true, xConnection: { select: { username: true } } },
+  });
+  if (!profile) {
+    return sendError(event, createError({ statusCode: 404, statusMessage: 'Profil introuvable' }));
   }
+
+  return {
+    configured: isXConfigured(),
+    connected: Boolean(profile.xConnection),
+    username: profile.xConnection?.username || null,
+  };
 });

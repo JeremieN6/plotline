@@ -152,6 +152,10 @@
       :platform-label="publishDialog.platform === 'X' ? 'X' : 'Instagram'"
       :caption="publishDialog.item?.caption || ''"
       :error="publishDialog.error"
+      :account="selectedInfluencer?.twitterUsername || ''"
+      :warning="xWarningOf(publishDialog.item)"
+      :slide-count="publishDialog.item ? carouselSlidesOf(publishDialog.item).length : 1"
+      :has-media="Boolean(publishDialog.item?.imageUrl)"
       @confirm="confirmPublish"
       @cancel="publishDialog.open = false"
     />
@@ -357,7 +361,6 @@ watch(density, (value) => {
 // ---- Donnees ----------------------------------------------------------------------------------------------------
 const loadingContent = ref(false)
 const contentItems = ref([])
-const twitterConnecting = ref(false)
 const POLL_FAST_MS = 15_000
 const POLL_IDLE_MS = 60_000
 const activeRequestId = ref(0)
@@ -780,76 +783,63 @@ function askPublish(item, platform) {
   publishDialog.open = true
 }
 
-async function confirmPublish() {
+// Trace laissee par une tentative X precedente non confirmee ou echouee apres la reponse.
+function xWarningOf(item) {
+  const message = String(item?.errorMessage || '')
+  return !item?.twitterPublishedAt && (message.startsWith('A verifier sur X') || message.startsWith('Publication X')) ? message : ''
+}
+
+function publishedToast(isX, result) {
+  if (result?.pending) {
+    return {
+      title: 'Publication en cours',
+      message: `${isX ? 'X' : 'Instagram'} traite encore la vidéo. Recharge la page dans quelques minutes pour vérifier le résultat.`,
+      tone: 'default',
+      duration: 8000,
+    }
+  }
+  if (!isX) return { title: 'Publié sur Instagram', message: 'Le contenu a été publié.', tone: 'success' }
+  return {
+    title: 'Publié sur X',
+    message: result?.status === 'VALIDATED'
+      ? 'Le contenu reste « Validé » : sa publication Instagram programmée est maintenue.'
+      : 'Le contenu a été publié.',
+    tone: 'success',
+    duration: 10000,
+    ...(result?.url ? { actionLabel: 'Voir le post', actionCallback: () => window.open(result.url, '_blank', 'noopener') } : {}),
+  }
+}
+
+async function confirmPublish(text) {
   const item = publishDialog.item
   if (!item || publishDialog.loading) return
   publishDialog.loading = true
   publishDialog.error = ''
   const isX = publishDialog.platform === 'X'
   try {
-    const result = await $fetch(`/api/content/${item.id}/${isX ? 'publish-twitter' : 'publish'}`, { method: 'POST' })
+    const result = isX
+      ? await $fetch(`/api/content/${item.id}/publish-twitter`, { method: 'POST', body: { text } })
+      : await $fetch(`/api/content/${item.id}/publish`, { method: 'POST' })
     publishDialog.open = false
-    pushToast(result?.pending
-      ? {
-          title: 'Publication en cours',
-          message: 'Instagram traite encore la vidéo. Recharge la page dans quelques minutes : un échec s’affichera en haut.',
-          tone: 'default',
-          duration: 8000,
-        }
-      : {
-          title: isX ? 'Publié sur X' : 'Publié sur Instagram',
-          message: 'Le contenu a été publié.',
-          tone: 'success',
-        })
+    pushToast(publishedToast(isX, result))
     await reloadContents()
   } catch (err) {
-    const statusCode = Number(err?.statusCode || err?.response?.status || err?.data?.statusCode || 0)
-    const message = errorMessageOf(err, 'La publication a échoué.')
-    if (isX && (statusCode === 401 || message.includes('Session expirée'))) {
-      publishDialog.error = 'Ta session X a expiré : reconnecte le compte, puis réessaie.'
+    // Le message complet d une erreur X est dans `data.data` (le libelle HTTP perd les accents).
+    publishDialog.error = err?.data?.data?.message || errorMessageOf(err, 'La publication a échoué.')
+    const code = err?.data?.data?.code
+    if (code === 'X_RECONNECT' || code === 'X_NOT_CONNECTED') {
+      const profileId = selectedInfluencer.value?.id
       pushToast({
-        title: 'Session X expirée',
-        message: 'Reconnecte ton compte X.',
+        title: 'Compte X à relier',
+        message: 'Ouvre les paramètres du profil pour relier le compte X.',
         tone: 'error',
         duration: 8000,
-        actionLabel: 'Reconnecter',
-        actionCallback: () => connectTwitter(),
+        ...(profileId ? { actionLabel: 'Ouvrir', actionCallback: () => navigateTo(`/profiles/${profileId}/edit`) } : {}),
       })
-    } else {
-      publishDialog.error = message
     }
+    if (isX) await reloadContents()
   } finally {
     publishDialog.loading = false
-  }
-}
-
-async function connectTwitter() {
-  const influencerId = selectedInfluencer.value?.id
-  if (!influencerId || twitterConnecting.value) {
-    return
-  }
-
-  twitterConnecting.value = true
-  try {
-    const response = await $fetch(`/api/profiles/${influencerId}/twitter-connect`, { method: 'POST' })
-    const username = String(response?.username || '').trim()
-
-    pushToast({
-      title: 'Twitter connecté',
-      message: username
-        ? `Compte @${username} prêt pour la publication.`
-        : 'Compte connecté, publication prête.',
-      tone: 'success',
-    })
-  } catch (err) {
-    pushToast({
-      title: 'Connexion Twitter impossible',
-      message: errorMessageOf(err, 'La connexion n’a pas pu être finalisée.'),
-      tone: 'error',
-      duration: 6000,
-    })
-  } finally {
-    twitterConnecting.value = false
   }
 }
 

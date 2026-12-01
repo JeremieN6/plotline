@@ -1,5 +1,5 @@
 /**
- * Verrou de publication Instagram, sans colonne en plus : pendant une publication,
+ * Verrou de publication (Instagram et X), sans colonne en plus : pendant une publication,
  * `errorMessage` porte un marqueur « PUBLICATION_EN_COURS|<date> ». La prise du verrou
  * est atomique, donc deux appels (bouton et planificateur, double clic) ne peuvent pas
  * publier deux fois. Un verrou qui reste trop longtemps veut dire que le serveur s est
@@ -17,13 +17,24 @@ export const INTERRUPTED_MESSAGE = `${UNCERTAIN_PREFIX} : la publication a ete i
 // Bien au-dela de l attente maximale d un container (5 min) et des reprises d ecriture.
 export const STALE_LOCK_MS = 20 * 60_000;
 
-export const buildPublishLock = (now = new Date()) => `${PUBLISH_LOCK_PREFIX}${now.toISOString()}`;
+// Le reseau est ajoute au marqueur pour X seulement : un verrou sans suffixe est un verrou Instagram.
+export const X_NETWORK = 'X';
+export const X_UNCERTAIN_PREFIX = 'A verifier sur X';
+export const X_UNCERTAIN_MESSAGE = `${X_UNCERTAIN_PREFIX} : X n a pas confirme la publication, le post est peut-etre en ligne. Regarde le compte avant de relancer.`;
+export const X_INTERRUPTED_MESSAGE = `${X_UNCERTAIN_PREFIX} : la publication a ete interrompue (redemarrage du serveur ou base injoignable). Le post est peut-etre en ligne, regarde le compte avant de relancer.`;
+
+/** Colonne qui dit « deja en ligne » sur le reseau du verrou. */
+const publishedField = (network) => (network === X_NETWORK ? 'twitterPublishedAt' : 'publishedAt');
+
+export const buildPublishLock = (now = new Date(), network = null) => `${PUBLISH_LOCK_PREFIX}${now.toISOString()}${network === X_NETWORK ? `|${X_NETWORK}` : ''}`;
+
+export const lockNetwork = (value) => (isPublishLock(value) && String(value).endsWith(`|${X_NETWORK}`) ? X_NETWORK : 'INSTAGRAM');
 
 export const isPublishLock = (value) => String(value || '').startsWith(PUBLISH_LOCK_PREFIX);
 
 export function lockDate(value) {
   if (!isPublishLock(value)) return null;
-  const date = new Date(String(value).slice(PUBLISH_LOCK_PREFIX.length));
+  const date = new Date(String(value).slice(PUBLISH_LOCK_PREFIX.length).split('|')[0]);
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
@@ -36,10 +47,10 @@ export const notLockedWhere = () => ({
 });
 
 /** Prend le verrou ; renvoie sa valeur, ou null si le contenu n est plus publiable. */
-export async function acquirePublishLock(prisma, id, { guard = {}, now = new Date() } = {}) {
-  const lock = buildPublishLock(now);
+export async function acquirePublishLock(prisma, id, { guard = {}, now = new Date(), network = null } = {}) {
+  const lock = buildPublishLock(now, network);
   const result = await prisma.generatedContent.updateMany({
-    where: { id, publishedAt: null, status: { in: ['VALIDATED', 'PUBLISHED'] }, ...guard, ...notLockedWhere() },
+    where: { id, [publishedField(network)]: null, status: { in: ['VALIDATED', 'PUBLISHED'] }, ...guard, ...notLockedWhere() },
     data: { errorMessage: lock },
   });
   return result.count === 1 ? lock : null;
@@ -74,7 +85,7 @@ export async function flagLockedPublication(prisma, content, lock, message) {
 export async function sweepStalePublications(prisma, { now = new Date(), maxAgeMs = STALE_LOCK_MS } = {}) {
   const rows = await prisma.generatedContent.findMany({
     where: { errorMessage: { startsWith: PUBLISH_LOCK_PREFIX } },
-    select: { id: true, status: true, scheduledAt: true, publishedAt: true, errorMessage: true },
+    select: { id: true, status: true, scheduledAt: true, publishedAt: true, twitterPublishedAt: true, errorMessage: true },
     take: 20,
   });
 
@@ -82,11 +93,13 @@ export async function sweepStalePublications(prisma, { now = new Date(), maxAgeM
   for (const row of rows) {
     const since = lockDate(row.errorMessage);
     if (since && now.getTime() - since.getTime() < maxAgeMs) continue;
-    if (row.publishedAt) {
+    const network = lockNetwork(row.errorMessage);
+    if (row[publishedField(network)]) {
       await releasePublishLock(prisma, row.id, row.errorMessage);
       continue;
     }
-    flagged += await flagLockedPublication(prisma, row, row.errorMessage, INTERRUPTED_MESSAGE);
+    const message = network === X_NETWORK ? X_INTERRUPTED_MESSAGE : INTERRUPTED_MESSAGE;
+    flagged += await flagLockedPublication(prisma, row, row.errorMessage, message);
   }
   return flagged;
 }

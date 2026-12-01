@@ -218,6 +218,7 @@ model Profile {
   brandLinks           BrandAmbassador[]  @relation("BrandLinkAmbassador")
   contentPlans         ContentPlan[]
   faceRefSheets        FaceRefSheet[]
+  xConnection          XConnection?
 
   @@map("Influencer")
 }
@@ -265,6 +266,8 @@ model GeneratedContent {
   plannedPlatforms Json?
   publishedAt   DateTime?
   twitterPublishedAt DateTime?
+  /// Identifiant du post cree sur X.
+  twitterPostId String?
   /// Publication faite a la main (hors de l outil): { at, platforms }. NULL = jamais marque.
   manualPublication Json?
   createdAt     DateTime       @default(now())
@@ -354,4 +357,22 @@ model FaceRefSheet {
   profile   Profile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
+}
+
+/// Compte X relie a un profil (OAuth 2.0). Table a part pour que les jetons ne partent jamais avec la lecture
+/// d un profil ; ils sont chiffres par server/utils/xTokens.js.
+model XConnection {
+  id              String    @id @default(cuid())
+  profileId       String    @unique
+  xUserId         String    @unique
+  username        String
+  accessTokenEnc  String
+  refreshTokenEnc String
+  expiresAt       DateTime
+  scopes          String    @default("")
+  refreshLockedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  profile         Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
 }

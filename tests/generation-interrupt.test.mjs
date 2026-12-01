@@ -65,7 +65,7 @@ test('aucun Chromium du serveur ne laisse Playwright arreter le process', async 
   );
   const folder = new URL('../server/utils/', import.meta.url);
   for (const name of await readdir(folder)) {
-    if (!name.endsWith('.js') || name === 'twitterSession.js') continue; // session X : navigateur visible, lance a la main
+    if (!name.endsWith('.js')) continue;
     const source = await readFile(new URL(name, folder), 'utf8');
     for (const call of source.match(/chromium\.launch\([^)]*\)/g) || []) {
       assert.equal(call, 'chromium.launch(SERVER_BROWSER_OPTIONS)', name);

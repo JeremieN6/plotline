@@ -331,18 +331,17 @@
 
         <div class="mt-6 border-t border-ui-line-soft pt-6">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h3 class="text-[15px] font-semibold text-ui-ink">Twitter / X</h3>
-              <p class="mt-1 text-sm text-ui-ink-2">Connecte le compte X utilisé pour publier le contenu.</p>
+            <div class="min-w-0">
+              <h3 class="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ui-ink">
+                X
+                <UiBadge v-if="twitterConnected" status="ready" class="break-all">Relié à @{{ twitterUsername }}</UiBadge>
+              </h3>
+              <p v-if="twitterConnected" class="mt-1 text-sm text-ui-ink-2">Les publications X de ce profil partent sur ce compte.</p>
+              <p v-else-if="twitterConfigured" class="mt-1 text-sm text-ui-ink-2">Avant de cliquer, connecte-toi sur x.com avec le compte de ce profil : c’est le compte ouvert dans ton navigateur qui sera relié.</p>
+              <p v-else class="mt-1 text-sm text-ui-ink-2">La publication X n’est pas configurée sur ce serveur.</p>
             </div>
-            <UiButton
-              :variant="twitterConnected ? 'secondary' : 'dark'"
-              :loading="twitterConnecting"
-              :disabled="twitterConnecting || twitterStatusLoading"
-              @click="connectTwitter"
-            >
-              {{ twitterButtonLabel }}
-            </UiButton>
+            <UiButton v-if="twitterConnected" class="shrink-0" :loading="twitterBusy" :disabled="twitterBusy" @click="disconnectTwitter">Déconnecter</UiButton>
+            <UiButton v-else class="shrink-0" variant="dark" :disabled="twitterStatusLoading || !twitterConfigured" @click="connectTwitter">Connecter X</UiButton>
           </div>
         </div>
       </UiCard>
@@ -371,7 +370,7 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
@@ -419,7 +418,8 @@ const generatingRef = ref(false)
 const applyingFaceRef = ref(false)
 const savingInstagram = ref(false)
 const twitterStatusLoading = ref(false)
-const twitterConnecting = ref(false)
+const twitterBusy = ref(false)
+const twitterConfigured = ref(true)
 const twitterConnected = ref(false)
 const twitterUsername = ref('')
 const isDragging = ref(false)
@@ -692,20 +692,6 @@ const generatedImageDataUrl = computed(() => {
 const currentFaceRefName = computed(() => currentFaceRefPath.value.split(/[\\/]/).pop() || '')
 const currentFaceRefFilename = computed(() => currentFaceRefPath.value.split(/[\\/]/).pop() || '')
 const canSubmit = computed(() => Boolean(form.name.trim() && nicheItems.value.length && form.style.trim()))
-
-const twitterButtonLabel = computed(() => {
-  if (twitterConnecting.value) {
-    return 'En attente de connexion... (120s)'
-  }
-
-  if (twitterConnected.value) {
-    return twitterUsername.value
-      ? `Twitter connecté @${twitterUsername.value}`
-      : 'Twitter connecté'
-  }
-
-  return 'Connecter Twitter'
-})
 
 watch(
   () => influencer.value,
@@ -1077,6 +1063,7 @@ async function loadTwitterStatus(influencerId) {
     const response = await $fetch(`/api/profiles/${influencerId}/twitter-status`)
     twitterConnected.value = Boolean(response?.connected)
     twitterUsername.value = String(response?.username || '').trim()
+    twitterConfigured.value = response?.configured !== false
   } catch {
     twitterConnected.value = false
     twitterUsername.value = ''
@@ -1085,37 +1072,48 @@ async function loadTwitterStatus(influencerId) {
   }
 }
 
-async function connectTwitter() {
-  if (!id.value || twitterConnecting.value) {
-    return
-  }
+// Navigation complete : X affiche son ecran d autorisation puis renvoie ici avec `?x=<code>`.
+function connectTwitter() {
+  if (id.value) window.location.assign(`/api/twitter/connect?profileId=${encodeURIComponent(id.value)}`)
+}
 
-  twitterConnecting.value = true
+async function disconnectTwitter() {
+  const confirmed = await requestConfirmation({
+    title: 'Déconnecter le compte X ?',
+    message: 'Plotline ne pourra plus publier sur ce compte tant qu’il ne sera pas relié de nouveau.',
+    confirmLabel: 'Déconnecter',
+    cancelLabel: 'Annuler',
+  })
+  if (!confirmed) return
+
+  twitterBusy.value = true
   try {
-    const response = await $fetch(`/api/profiles/${id.value}/twitter-connect`, { method: 'POST' })
-    twitterConnected.value = Boolean(response?.connected ?? response?.success)
-    twitterUsername.value = String(response?.username || '').trim()
-
-    pushToast({
-      title: 'Twitter connecté',
-      message: twitterUsername.value
-        ? `Compte @${twitterUsername.value} prêt pour la publication.`
-        : 'Compte connecté, publication prête.',
-      tone: 'success',
-    })
-    await refresh()
+    await $fetch(`/api/profiles/${id.value}/twitter`, { method: 'DELETE' })
+    pushToast({ title: 'Compte X déconnecté', tone: 'success' })
+    await loadTwitterStatus(id.value)
   } catch (err) {
-    const { statusMessage } = extractHttpErrorDetails(err)
-    pushToast({
-      title: 'Connexion Twitter impossible',
-      message: statusMessage || 'La connexion n\'a pas pu être finalisée.',
-      tone: 'error',
-      duration: 6000,
-    })
+    pushToast({ title: 'Déconnexion impossible', message: extractHttpErrorDetails(err).statusMessage || 'Réessaie dans un instant.', tone: 'error' })
   } finally {
-    twitterConnecting.value = false
+    twitterBusy.value = false
   }
 }
+
+const X_RETURN_MESSAGES = {
+  connected: { title: 'Compte X relié', message: 'Vérifie que le nom affiché est le bon compte.', tone: 'success' },
+  denied: { title: 'Connexion X annulée', message: 'L’autorisation n’a pas été accordée.', tone: 'error' },
+  state: { title: 'Connexion X expirée', message: 'Recommence depuis le bouton « Connecter X ».', tone: 'error' },
+  taken: { title: 'Compte X déjà relié', message: 'Ce compte est relié à un autre profil. Connecte-toi sur x.com avec le bon compte, puis réessaie.', tone: 'error' },
+  config: { title: 'Publication X non configurée', message: 'Les clés X manquent sur le serveur.', tone: 'error' },
+  failed: { title: 'Connexion X impossible', message: 'X n’a pas validé la connexion. Réessaie dans un instant.', tone: 'error' },
+}
+
+onMounted(() => {
+  const feedback = X_RETURN_MESSAGES[String(route.query.x || '')]
+  if (!feedback) return
+  pushToast({ ...feedback, duration: 9000 })
+  const { x, ...query } = route.query
+  router.replace({ query })
+})
 
 async function submit() {
   if (!canSubmit.value || saving.value) {
