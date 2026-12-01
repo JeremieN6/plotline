@@ -5,6 +5,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 
 import { detectFaceVisible, detectPersonInImage } from './imageValidation.js';
+import { SERVER_BROWSER_OPTIONS } from './serverBrowser.js';
 
 const USER_AGENTS = [
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -69,7 +70,7 @@ export async function scrapePinterestImage(query) {
   let browser;
 
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
     const context = await browser.newContext({ userAgent: randomUserAgent() });
     const page = await context.newPage();
 

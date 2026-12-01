@@ -39,6 +39,19 @@ absolus dans `FACELESS_ASSETS_DIR` (dossier `resources/faceless`) et
      pack relève de la personne qui le fournit.
    - `FACELESS_ASSETS_DIR` : facultatif (voir plus haut).
 
+## Redémarrage pendant un rendu
+
+Au redémarrage (déploiement compris), Plotline attend la fin des vidéos en cours, 5 minutes au plus. Il faut **les deux** :
+
+- dans le dépôt : Chromium lancé avec `server/utils/serverBrowser.js` (sinon Playwright quitte tout le process au
+  signal d'arrêt) ;
+- sur le VPS, dans `ecosystem.config.cjs` : `treekill: false` (sinon pm2 envoie aussi le signal à Chromium et ffmpeg),
+  `kill_timeout: 330000` et `NITRO_SHUTDOWN_TIMEOUT: '320000'`.
+
+Un changement de ces réglages demande `pm2 delete plotline && pm2 start ecosystem.config.cjs && pm2 save` : un simple
+`reload` ne les relit pas. **Limite :** le déploiement exécute `npm ci` et reconstruit `.output` sous les pieds de
+l'ancien process ; ne pas pousser pendant un rendu reste le plus sûr.
+
 ## Vérifier sans dépenser
 
 Sur le serveur, après un premier essai depuis le Studio, la commande suivante

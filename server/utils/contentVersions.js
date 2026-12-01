@@ -134,6 +134,8 @@ export async function finalizeContentWithVersion(prisma, contentId, data, { gene
   return updated;
 }
 
+const FAILURE_RETRY_DELAYS_MS = [1_000, 5_000, 15_000];
+
 /**
  * Enregistre l echec d une generation sans faire disparaitre un rendu valide.
  *
@@ -142,27 +144,34 @@ export async function finalizeContentWithVersion(prisma, contentId, data, { gene
  * media reste attache, on rend au contenu son statut precedent et l erreur n est
  * qu une information affichee a cote.
  */
-export async function markGenerationFailure(prisma, contentId, { errorMessage, previousStatus } = {}) {
-  const existing = await prisma.generatedContent
-    .findUnique({ where: { id: contentId }, select: { imageUrl: true } })
-    .catch(() => null);
-
-  const hasUsableRender = Boolean(String(existing?.imageUrl || '').trim());
-
+export async function markGenerationFailure(prisma, contentId, { errorMessage, previousStatus, retryDelaysMs = FAILURE_RETRY_DELAYS_MS } = {}) {
   // PROCESSING n est qu un etat de passage: on ne peut pas y revenir.
   const restoredStatus = previousStatus && previousStatus !== 'PROCESSING'
     ? previousStatus
     : 'PENDING';
 
-  await prisma.generatedContent.updateMany({
-    where: { id: contentId },
-    data: {
-      status: hasUsableRender ? restoredStatus : 'FAILED',
-      errorMessage: errorMessage || null,
-    },
-  }).catch(() => {});
-
-  return { keptPreviousRender: hasUsableRender };
+  // Sans cette ecriture, le contenu reste "en generation" pour toujours : on reessaie, et on le dit si rien ne passe.
+  // La lecture est reessayee avec elle : une lecture ratee ne doit pas faire croire qu il n y a plus de media.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const existing = await prisma.generatedContent.findUnique({ where: { id: contentId }, select: { imageUrl: true } });
+      const hasUsableRender = Boolean(String(existing?.imageUrl || '').trim());
+      await prisma.generatedContent.updateMany({
+        where: { id: contentId },
+        data: {
+          status: hasUsableRender ? restoredStatus : 'FAILED',
+          errorMessage: errorMessage || null,
+        },
+      });
+      return { keptPreviousRender: hasUsableRender, saved: true };
+    } catch (error) {
+      if (attempt >= retryDelaysMs.length) {
+        console.error(`[generation] contentId=${contentId} echec NON enregistre, contenu reste en generation : ${String(error?.message || error).slice(0, 200)}`);
+        return { keptPreviousRender: false, saved: false };
+      }
+      await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+    }
+  }
 }
 
 export async function purgeExcessVersions(prisma, contentId, { format, imageUrl } = {}) {

@@ -6,6 +6,7 @@ import { extname, resolve, sep } from 'node:path';
 import { resolveFfmpegPaths } from './ffmpegBinaries.js';
 import { FACELESS_ASSET_ORIGIN } from './facelessTemplate.js';
 import { buildDuckEnvelope } from './facelessSfxPlan.js';
+import { SERVER_BROWSER_OPTIONS } from './serverBrowser.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -157,7 +158,7 @@ export async function renderFacelessVideo({ html, timeline, audioRawPath, output
     ffmpeg.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg a echoue (${code}) : ${stderr.slice(-800)}`))));
   });
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
   try {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
     await page.route(`${FACELESS_ASSET_ORIGIN}/**`, (route) => serveFacelessAsset(route, assets));
@@ -185,7 +186,7 @@ export async function renderFacelessVideo({ html, timeline, audioRawPath, output
  */
 export async function renderFacelessStills({ html, times, assets, scale = 0.3 } = {}) {
   const { chromium } = await import('playwright');
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
   try {
     const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
     await page.route(`${FACELESS_ASSET_ORIGIN}/**`, (route) => serveFacelessAsset(route, assets));

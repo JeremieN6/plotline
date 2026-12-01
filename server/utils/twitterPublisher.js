@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 
 import { chromium } from 'playwright';
 
+import { SERVER_BROWSER_OPTIONS } from './serverBrowser.js';
+
 function getSessionStatePath(influencerId) {
   return path.join(process.cwd(), 'storage', 'sessions', `twitter_${String(influencerId || '').trim()}`, 'state.json');
 }
@@ -137,7 +139,7 @@ export async function publishToTwitter(influencerId, content, caption) {
     throw missingError;
   }
 
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
   let context;
   let tempUploadPath = null;
 
