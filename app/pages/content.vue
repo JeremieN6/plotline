@@ -787,13 +787,20 @@ async function confirmPublish() {
   publishDialog.error = ''
   const isX = publishDialog.platform === 'X'
   try {
-    await $fetch(`/api/content/${item.id}/${isX ? 'publish-twitter' : 'publish'}`, { method: 'POST' })
+    const result = await $fetch(`/api/content/${item.id}/${isX ? 'publish-twitter' : 'publish'}`, { method: 'POST' })
     publishDialog.open = false
-    pushToast({
-      title: isX ? 'Publié sur X' : 'Publié sur Instagram',
-      message: 'Le contenu a été publié.',
-      tone: 'success',
-    })
+    pushToast(result?.pending
+      ? {
+          title: 'Publication en cours',
+          message: 'Instagram traite encore la vidéo. Recharge la page dans quelques minutes : un échec s’affichera en haut.',
+          tone: 'default',
+          duration: 8000,
+        }
+      : {
+          title: isX ? 'Publié sur X' : 'Publié sur Instagram',
+          message: 'Le contenu a été publié.',
+          tone: 'success',
+        })
     await reloadContents()
   } catch (err) {
     const statusCode = Number(err?.statusCode || err?.response?.status || err?.data?.statusCode || 0)

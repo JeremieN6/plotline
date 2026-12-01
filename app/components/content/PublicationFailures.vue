@@ -1,6 +1,7 @@
 <template>
   <UiAlert v-if="items.length" tone="error" :title="title">
-    <p>L’outil n’a pas pu publier {{ items.length > 1 ? 'ces contenus' : 'ce contenu' }} à l’heure prévue. Rien n’a été publié : choisis ce que tu veux en faire.</p>
+    <p v-if="hasUncertain">La publication n’a pas été confirmée : un post marqué « À vérifier » est peut-être déjà en ligne. Regarde le compte Instagram avant de le reprogrammer ou de le republier ; s’il y est, marque-le comme publié à la main.</p>
+    <p v-else>L’outil n’a pas pu publier {{ items.length > 1 ? 'ces contenus' : 'ce contenu' }}. Rien n’a été publié : choisis ce que tu veux en faire.</p>
 
     <ul class="mt-3 space-y-3">
       <li v-for="item in items" :key="item.id" class="rounded-ui-ctl border border-ui-danger-line bg-ui-surface p-3 text-ui-ink">
@@ -30,9 +31,13 @@ const props = defineProps({
 })
 const emit = defineEmits(['manual', 'reschedule', 'keep', 'remove'])
 
-const title = computed(() => (props.items.length > 1
-  ? `${props.items.length} publications automatiques ont échoué`
-  : 'Une publication automatique a échoué'))
+// Message ecrit par le serveur quand Instagram n a pas confirme (voir server/utils/publicationLock.js).
+const hasUncertain = computed(() => props.items.some((item) => String(item.errorMessage || '').startsWith('A verifier sur Instagram')))
+
+const title = computed(() => {
+  if (hasUncertain.value) return props.items.length > 1 ? `${props.items.length} publications à régler` : 'Une publication est à vérifier'
+  return props.items.length > 1 ? `${props.items.length} publications ont échoué` : 'Une publication a échoué'
+})
 
 function hookOf(item) {
   const hook = captionHook(item.caption).hook

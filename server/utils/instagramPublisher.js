@@ -4,9 +4,16 @@
  * pas d event HTTP a sa disposition.
  */
 
+import { UNCERTAIN_MESSAGE, acquirePublishLock, flagLockedPublication, releasePublishLock } from './publicationLock.js';
+
 const GRAPH_API_BASE = 'https://graph.facebook.com/v21.0';
-const CONTAINER_POLL_ATTEMPTS = 20;
-const CONTAINER_POLL_INTERVAL_MS = 3000;
+// Attente du traitement d une video : deux controles rapproches pour les clips courts, puis une
+// fois par minute, 5 minutes au total (repere de la documentation Meta).
+export const CONTAINER_POLL_DELAYS_MS = [10, 20, 30, 60, 60, 60, 60].map((seconds) => seconds * 1000);
+// Reprises de l ecriture en base une fois le post en ligne.
+const RECORD_RETRY_DELAYS_MS = [1000, 5000, 15000];
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function isHttpUrl(value) {
   return /^https?:\/\//i.test(String(value || '').trim());
@@ -59,7 +66,18 @@ export function describeGraphError(error) {
   if (!rateLimited && httpStatus >= 400 && httpStatus < 500) {
     return publishError(`Instagram a refuse la publication: ${detail}`, 'GRAPH_REJECTED');
   }
-  return publishError(`Instagram indisponible ou limite atteinte: ${detail}`, 'GRAPH_TEMPORARY');
+  const temporary = publishError(`Instagram indisponible ou limite atteinte: ${detail}`, 'GRAPH_TEMPORARY');
+  temporary.rateLimited = rateLimited;
+  return temporary;
+}
+
+/**
+ * Apres l appel de publication : seul un refus explicite d Instagram (rejet, jeton,
+ * limite de debit) prouve que rien n est en ligne. Une coupure reseau ou une erreur 5xx
+ * ne le prouve pas : republier pourrait faire un doublon.
+ */
+export function isCertainlyNotPublished(error) {
+  return error?.code === 'TOKEN_EXPIRED' || error?.code === 'GRAPH_REJECTED' || error?.rateLimited === true;
 }
 
 async function graphFetch(url, options) {
@@ -70,8 +88,8 @@ async function graphFetch(url, options) {
   }
 }
 
-async function waitForContainerReady({ instagramAccountId, containerId, accessToken }) {
-  for (let attempt = 1; attempt <= CONTAINER_POLL_ATTEMPTS; attempt += 1) {
+async function waitForContainerReady({ instagramAccountId, containerId, accessToken, sleep }) {
+  for (let attempt = 0; attempt <= CONTAINER_POLL_DELAYS_MS.length; attempt += 1) {
     const containerStatus = await graphFetch(`${GRAPH_API_BASE}/${instagramAccountId}/${containerId}`, {
       method: 'GET',
       query: {
@@ -84,23 +102,98 @@ async function waitForContainerReady({ instagramAccountId, containerId, accessTo
       return containerStatus;
     }
 
-    if (containerStatus?.status_code === 'ERROR') {
+    if (containerStatus?.status_code === 'ERROR' || containerStatus?.status_code === 'EXPIRED') {
       throw publishError('Le container video Instagram a echoue au traitement', 'CONTAINER_ERROR');
     }
 
-    if (attempt < CONTAINER_POLL_ATTEMPTS) {
-      await new Promise((resolve) => setTimeout(resolve, CONTAINER_POLL_INTERVAL_MS));
+    if (attempt < CONTAINER_POLL_DELAYS_MS.length) {
+      await sleep(CONTAINER_POLL_DELAYS_MS[attempt]);
     }
   }
 
   throw publishError('Le container video Instagram n a pas fini d etre traite a temps', 'CONTAINER_TIMEOUT');
 }
 
+/** Le post est en ligne : l ecriture est retentee, le verrou reste tant qu elle echoue. */
+async function recordPublished(prisma, contentId, sleep) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.generatedContent.update({
+        where: { id: contentId },
+        data: { status: 'PUBLISHED', publishedAt: new Date(), errorMessage: null },
+        select: {
+          id: true,
+          status: true,
+          publishedAt: true,
+          imageUrl: true,
+          caption: true,
+          platform: true,
+          format: true,
+        },
+      });
+    } catch (error) {
+      if (attempt >= RECORD_RETRY_DELAYS_MS.length) {
+        console.error(`[instagram] contenu ${contentId} PUBLIE mais non enregistre : ${error?.message || error}`);
+        throw publishError('Le post est en ligne sur Instagram mais l enregistrement a echoue : ne le republie pas.', 'PUBLISHED_NOT_RECORDED');
+      }
+      await sleep(RECORD_RETRY_DELAYS_MS[attempt]);
+    }
+  }
+}
+
 /**
  * Publie un contenu deja valide. Ne verifie ni l authentification ni la
  * propriete du contenu: c est a l appelant de l avoir fait.
+ *
+ * Un verrou atomique empeche deux publications du meme contenu (`guard` ajoute des
+ * conditions a sa prise). Echec certain : verrou rendu. Doute apres l appel de
+ * publication : le contenu est signale « a verifier » (PUBLICATION_UNCERTAIN) et n est
+ * jamais retente.
  */
-export async function publishContentToInstagram({ prisma, content, baseUrl }) {
+export async function publishContentToInstagram({ prisma, content, baseUrl, guard, sleep = pause }) {
+  const lock = await acquirePublishLock(prisma, content.id, { guard });
+  if (!lock) {
+    throw publishError('Une publication de ce contenu est deja en cours, ou il n est plus publiable', 'PUBLICATION_IN_PROGRESS');
+  }
+
+  let creationId;
+  try {
+    creationId = await prepareContainer({ content, baseUrl, sleep });
+  } catch (error) {
+    await releasePublishLock(prisma, content.id, lock);
+    throw error;
+  }
+
+  let publishResponse;
+  try {
+    publishResponse = await graphFetch(`${GRAPH_API_BASE}/${content.influencer.instagramAccountId}/media_publish`, {
+      method: 'POST',
+      body: new URLSearchParams({
+        creation_id: creationId,
+        access_token: content.influencer.instagramAccessToken,
+      }),
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+    });
+  } catch (error) {
+    if (isCertainlyNotPublished(error)) {
+      await releasePublishLock(prisma, content.id, lock);
+      throw error;
+    }
+    console.error(`[instagram] contenu ${content.id} : publication non confirmee (${error?.message || error})`);
+    // Si cette ecriture echoue aussi, le verrou reste et le balayage le signalera.
+    await flagLockedPublication(prisma, content, lock, UNCERTAIN_MESSAGE).catch(() => {});
+    throw publishError(UNCERTAIN_MESSAGE, 'PUBLICATION_UNCERTAIN');
+  }
+
+  const updatedContent = await recordPublished(prisma, content.id, sleep);
+
+  return { creationId, publishResponse, content: updatedContent };
+}
+
+/** Cree le container et attend qu il soit pret : rien n est encore en ligne. */
+async function prepareContainer({ content, baseUrl, sleep }) {
   const instagramAccountId = content?.influencer?.instagramAccountId;
   const instagramAccessToken = content?.influencer?.instagramAccessToken;
 
@@ -146,37 +239,9 @@ export async function publishContentToInstagram({ prisma, content, baseUrl }) {
       instagramAccountId,
       containerId: creationId,
       accessToken: instagramAccessToken,
+      sleep,
     });
   }
 
-  const publishResponse = await graphFetch(`${GRAPH_API_BASE}/${instagramAccountId}/media_publish`, {
-    method: 'POST',
-    body: new URLSearchParams({
-      creation_id: creationId,
-      access_token: instagramAccessToken,
-    }),
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-    },
-  });
-
-  const updatedContent = await prisma.generatedContent.update({
-    where: { id: content.id },
-    data: {
-      status: 'PUBLISHED',
-      publishedAt: new Date(),
-      errorMessage: null,
-    },
-    select: {
-      id: true,
-      status: true,
-      publishedAt: true,
-      imageUrl: true,
-      caption: true,
-      platform: true,
-      format: true,
-    },
-  });
-
-  return { creationId, publishResponse, content: updatedContent };
+  return creationId;
 }

@@ -2,6 +2,8 @@
 // publiera pas. Refuse pour un contenu publie : sa date est celle de la publication (calendrier), pas une programmation.
 // L'ecriture est atomique (meme condition que la prise de main du planificateur) : si la publication vient de partir,
 // il ne reste rien a annuler et on le dit.
+import { notLockedWhere } from '../../../utils/publicationLock.js';
+
 let prismaClient;
 
 async function getPrisma() {
@@ -47,7 +49,7 @@ export default defineEventHandler(async (event) => {
     }
 
     const result = await prisma.generatedContent.updateMany({
-      where: { id, status: 'VALIDATED', scheduledAt: { not: null } },
+      where: { id, status: 'VALIDATED', scheduledAt: { not: null }, ...notLockedWhere() },
       data: { scheduledAt: null },
     });
 

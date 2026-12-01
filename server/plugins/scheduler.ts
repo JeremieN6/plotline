@@ -41,6 +41,15 @@ export default defineNitroPlugin(() => {
         console.error('[scheduler] Balayage des generations orphelines impossible:', sweepError?.message || sweepError);
       }
 
+      // Publications coupees en route : signalees « a verifier », jamais republiees. Une lecture par passage.
+      try {
+        const { sweepStalePublications } = await import('../utils/publicationLock.js');
+        const flagged = await sweepStalePublications(prisma);
+        if (flagged) console.warn(`[scheduler] ${flagged} publication(s) interrompue(s) a verifier sur Instagram`);
+      } catch (sweepError) {
+        console.error('[scheduler] Balayage des publications interrompues impossible:', sweepError?.message || sweepError);
+      }
+
       const baseUrl = process.env.BASE_URL || 'http://localhost:3000';
       const { results, error } = await runScheduledPublications({ prisma, baseUrl });
 

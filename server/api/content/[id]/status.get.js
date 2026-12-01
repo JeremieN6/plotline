@@ -1,3 +1,4 @@
+import { publicErrorMessage } from '../../../utils/publicationLock.js';
 let prismaClient;
 
 async function getPrisma() {
@@ -58,13 +59,13 @@ export default defineEventHandler(async (event) => {
   // Depuis qu une generation ratee rend au contenu son statut precedent au lieu
   // de le passer en FAILED, le statut seul ne dit plus si la tentative a abouti:
   // un contenu revenu en PENDING avec un message d erreur est un echec.
-  const failed = content.status === 'FAILED' || Boolean(content.errorMessage);
+  const failed = content.status === 'FAILED' || Boolean(publicErrorMessage(content.errorMessage));
 
   return {
     id: content.id,
     status: content.status,
     imageUrl: content.imageUrl || null,
-    errorMessage: content.errorMessage || null,
+    errorMessage: publicErrorMessage(content.errorMessage),
     failed,
     // Le rendu precedent a ete conserve: l echec n a rien fait perdre.
     keptPreviousRender: failed && content.status !== 'FAILED',

@@ -22,7 +22,26 @@ const ERROR_STATUS_BY_CODE = {
   MISSING_MEDIA: 400,
   TOKEN_EXPIRED: 400,
   GRAPH_REJECTED: 400,
+  PUBLICATION_IN_PROGRESS: 409,
+  PUBLICATION_UNCERTAIN: 502,
+  PUBLISHED_NOT_RECORDED: 500,
 };
+
+// Au-dela, la reponse part « en cours » et la publication continue en arriere-plan
+// (le proxy coupe une requete vers 60 s, une video peut prendre plusieurs minutes).
+const HTTP_WAIT_MS = 40_000;
+
+/** Echec survenu apres la reponse HTTP : personne ne le verrait, il va au bandeau « publication ratee ». */
+async function recordBackgroundFailure(prisma, content, error) {
+  console.error(`[instagram] contenu ${content.id} : echec en arriere-plan (${error?.message || error})`);
+  // Deja consigne par la publication, ou verrou garde expres.
+  if (['PUBLICATION_UNCERTAIN', 'PUBLISHED_NOT_RECORDED', 'PUBLICATION_IN_PROGRESS'].includes(String(error?.code || ''))) return;
+  const errorMessage = String(error?.message || 'Publication Instagram impossible');
+  await prisma.generatedContent.updateMany({
+    where: { id: content.id, status: 'VALIDATED', publishedAt: null },
+    data: { status: 'FAILED', errorMessage, scheduledAt: content.scheduledAt || new Date() },
+  }).catch(() => {});
+}
 
 export default defineEventHandler(async (event) => {
   try {
@@ -51,6 +70,7 @@ export default defineEventHandler(async (event) => {
         caption: true,
         status: true,
         publishedAt: true,
+        scheduledAt: true,
         format: true,
         influencer: {
           select: {
@@ -75,7 +95,17 @@ export default defineEventHandler(async (event) => {
     }
 
     const baseUrl = runtimeConfig.baseUrl || process.env.BASE_URL || 'http://localhost:3000';
-    const result = await publishContentToInstagram({ prisma, content, baseUrl });
+    const publication = publishContentToInstagram({ prisma, content, baseUrl });
+    let timer;
+    const result = await Promise.race([
+      publication,
+      new Promise((resolve) => { timer = setTimeout(() => resolve(null), HTTP_WAIT_MS); }),
+    ]).finally(() => clearTimeout(timer));
+
+    if (!result) {
+      publication.catch((error) => recordBackgroundFailure(prisma, content, error));
+      return { success: true, pending: true };
+    }
 
     return {
       success: true,

@@ -94,67 +94,49 @@ export async function findDuePublications(prisma, now = new Date()) {
 }
 
 /**
- * Prend la main sur un contenu de facon atomique en vidant `scheduledAt`.
- * Deux processus qui tournent en meme temps ne peuvent pas le publier deux fois:
- * le second verra `count === 0`. La date est restauree juste apres la tentative,
- * car le calendrier positionne les contenus dessus, y compris une fois publies.
+ * Conditions qui doivent encore etre vraies au moment de publier (le contenu a pu
+ * etre deprogramme ou retire depuis la lecture).
  */
-async function claimScheduledContent(prisma, content) {
-  const claim = await prisma.generatedContent.updateMany({
-    where: {
-      id: content.id,
-      status: 'VALIDATED',
-      publishedAt: null,
-      autoPublish: true,
-      scheduledAt: { not: null },
-    },
-    data: { scheduledAt: null },
-  });
+const STILL_DUE = { status: 'VALIDATED', autoPublish: true, scheduledAt: { not: null } };
 
-  return claim.count === 1;
-}
+// Issues deja consignees par la publication elle-meme (ou verrou volontairement garde) :
+// rien a ecrire ici, une ecriture effacerait le verrou et permettrait un doublon.
+const HANDLED_CODES = new Set(['PUBLICATION_UNCERTAIN', 'PUBLISHED_NOT_RECORDED']);
 
-/**
- * Restaure la date planifiee prise en snapshot AVANT la prise de main. On ne
- * relit jamais `content.scheduledAt` ici: la prise de main vient justement de le
- * vider, et s y fier reviendrait a effacer la planification pour de bon.
- */
-async function releaseScheduledContent(prisma, contentId, scheduledAt, data = {}) {
-  await prisma.generatedContent.update({
-    where: { id: contentId },
-    data: { scheduledAt, ...data },
-  }).catch(() => {});
-}
-
-async function publishOne(prisma, content, baseUrl, scheduledAt) {
+async function publishOne(prisma, content, baseUrl) {
   const target = resolvePublishTarget(content.platform);
 
   if (!target.supported) {
-    await releaseScheduledContent(prisma, content.id, scheduledAt, {
-      status: 'FAILED',
-      errorMessage: target.reason,
+    const result = await prisma.generatedContent.updateMany({
+      where: { id: content.id, ...STILL_DUE },
+      data: { status: 'FAILED', errorMessage: target.reason },
     });
-    return { id: content.id, outcome: 'unsupported', reason: target.reason };
+    return result.count ? { id: content.id, outcome: 'unsupported', reason: target.reason } : null;
   }
 
   try {
-    await publishContentToInstagram({ prisma, content, baseUrl });
+    // La date planifiee n est jamais effacee : le calendrier positionne les contenus dessus.
+    await publishContentToInstagram({ prisma, content: { ...content, status: 'VALIDATED' }, baseUrl, guard: STILL_DUE });
     attemptsByContentId.delete(content.id);
-
-    // Le contenu est deja passe en PUBLISHED: on ne remet que la date planifiee.
-    await releaseScheduledContent(prisma, content.id, scheduledAt);
     return { id: content.id, outcome: 'published' };
   } catch (error) {
+    if (error?.code === 'PUBLICATION_IN_PROGRESS') return null;
+
+    const errorMessage = describePublishFailure(error);
+    if (HANDLED_CODES.has(String(error?.code || ''))) {
+      attemptsByContentId.delete(content.id);
+      return { id: content.id, outcome: 'uncertain', reason: errorMessage };
+    }
+
     const attempts = (attemptsByContentId.get(content.id) || 0) + 1;
     attemptsByContentId.set(content.id, attempts);
 
-    const errorMessage = describePublishFailure(error);
     const giveUp = !isRetryableFailure(error) || attempts >= MAX_ATTEMPTS_PER_CONTENT;
 
-    await releaseScheduledContent(prisma, content.id, scheduledAt, {
-      errorMessage,
-      ...(giveUp ? { status: 'FAILED' } : {}),
-    });
+    await prisma.generatedContent.update({
+      where: { id: content.id },
+      data: { errorMessage, ...(giveUp ? { status: 'FAILED' } : {}) },
+    }).catch(() => {});
 
     if (giveUp) {
       attemptsByContentId.delete(content.id);
@@ -175,15 +157,8 @@ export async function runScheduledPublications({ prisma, baseUrl, now = new Date
     const dueContents = await findDuePublications(prisma, now);
 
     for (const content of dueContents) {
-      // Snapshot avant la prise de main, qui vide `scheduledAt` en base.
-      const scheduledAt = content.scheduledAt;
-
-      const claimed = await claimScheduledContent(prisma, content);
-      if (!claimed) {
-        continue;
-      }
-
-      results.push(await publishOne(prisma, content, baseUrl, scheduledAt));
+      const result = await publishOne(prisma, content, baseUrl);
+      if (result) results.push(result);
     }
   } catch (error) {
     return {

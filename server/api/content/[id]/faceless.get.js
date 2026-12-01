@@ -1,3 +1,4 @@
+import { publicErrorMessage } from '../../../utils/publicationLock.js';
 import { isFacelessRenderSpec } from '../../../utils/facelessVideoJob.js';
 import { findActiveFacelessSpec } from '../../../utils/facelessContent.js';
 import { listRestyleChoices } from '../../../utils/facelessRestyle.js';
@@ -42,7 +43,7 @@ export default defineEventHandler(async (event) => {
     id: content.id,
     status: content.status,
     imageUrl: content.imageUrl || null,
-    errorMessage: content.errorMessage || null,
+    errorMessage: publicErrorMessage(content.errorMessage),
     retouchable,
     canRetouchNow: retouchable && content.status === 'PENDING',
     idea: retouchable ? spec.idea || '' : '',
