@@ -66,6 +66,9 @@ test('ouverture Fenetre et Editeur : phrase entiere, rien qui entre ou se tape, 
 test('ouverture : la ponctuation francaise reste collee a son mot', () => {
   const units = ['Ton', 'site', ':', '«', 'IA', '»', '!'].map((text) => ({ text }));
   assert.equal(joinOpeningWords(units, (u) => u.text), 'Ton site&nbsp;: «&nbsp;IA&nbsp;»&nbsp;!');
+  // Une virgule isolee apres un mot en surbrillance ne prend pas d espace avant elle.
+  const comma = ['Des', 'clients', ',', 'pas', 'plus'].map((text) => ({ text }));
+  assert.equal(joinOpeningWords(comma, (u) => u.text), 'Des clients, pas plus');
 });
 
 test('ouverture : une accroche avec comparaisons n est gardee telle quelle que par le modele qui les dessine', () => {

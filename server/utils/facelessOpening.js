@@ -20,6 +20,8 @@ export function joinOpeningWords(units, wrap) {
   return units.reduce((html, unit, i) => {
     const part = unit.br ? '<br>' : wrap(unit);
     if (!i) return part;
+    // Une virgule ou un point isoles (apres un mot en surbrillance : « **clients**, pas ») restent colles au mot, sans espace.
+    if (/^[,.…]+$/.test(unit.text || '')) return html + part;
     const glued = /^[:;!?»]+$/.test(unit.text || '') || units[i - 1].text === '«';
     return html + (glued ? '&nbsp;' : ' ') + part;
   }, '');
