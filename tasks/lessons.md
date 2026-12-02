@@ -458,3 +458,8 @@ En ajoutant l avatar « aucun », j ai fait ramener « pack » a « aucun » qua
 
 - **Erreur** : j'ai ajoute une aide dans `FacelessPlanEditor.vue` avec un script Python en heredoc ; le `\n` d'une chaine JavaScript est devenu un VRAI retour a la ligne (le shell avale les antislashs), ce qui a coupe la chaine. Les tests (qui ne chargent pas les .vue) passaient, j'ai pousse sans `npm run build` : le deploiement a echoue sur le VPS (« Unterminated string constant »), l'ancienne version est restee en ligne grace a la restauration automatique.
 - **Regle** : apres toute modification d'un fichier `.vue` (surtout faite par script), lancer `npm run build` AVANT de pousser ; ne jamais ecrire un antislash dans un script en heredoc (utiliser l'outil Edit, ou `String.fromCharCode(10)` dans le code genere). Un test unitaire ne prouve pas qu'un composant compile.
+
+## 2026-12-02 : un texte reel rendu avant validation a revele un defaut de ponctuation
+
+- **Erreur** : l'ouverture (`joinOpeningWords`) collait « : ; ! ? » a leur mot, mais pas la virgule ni le point. Un mot en surbrillance suivi d'une virgule (« **clients**, pas ») devenait « clients , » : le texte est decoupe en mots et le signe tombe seul au milieu. Les tests passaient, je n'avais utilise que des phrases d'essai.
+- **Regle** : avant de valider des textes que l'utilisateur va publier, les RENDRE tels quels (script gratuit, vraie DA) et regarder l'image ; un test avec des phrases inventees ne couvre pas la ponctuation reelle. Le meme defaut reste dans les scenes hors ouverture (jointure par espace de chaque modele) : en attendant, ecrire les textes d'ecran sans ponctuation juste apres un mot surligne.
