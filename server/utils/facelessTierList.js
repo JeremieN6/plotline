@@ -109,12 +109,12 @@ export function tierRowColors(count, accent) {
 /**
  * Pur : geometrie du classement dans une zone `box` { w, h } (coordonnees locales a la zone). Les rangees sont
  * empilees (4 rangees de ~170 a 220 px), le bac est dessous. Tout tient dans la zone, quelles que soient les rangees.
- * @returns {{ rows: { y: number, h: number, slots: { x: number, y: number, size: number }[] }[], labelW: number, rowH: number, size: number, bin: { x: number, y: number, w: number, h: number } }}
+ * @returns {{ rows: { y: number, h: number, slots: { x: number, y: number, size: number }[] }[], labelW: number, rowH: number, size: number, bin: { x: number, y: number, w: number, h: number }, waiting: { x: number, y: number, size: number }[] }}
  */
 export function tierLayout(tiers, box, { gap = 14, maxRowH = 220, binH = 130, binGap = 24, pad = 16, slotGap = 18 } = {}) {
   const list = Array.isArray(tiers) ? tiers : [];
   const n = list.length;
-  if (!n) return { rows: [], labelW: 0, rowH: 0, size: 0, bin: { x: 0, y: 0, w: 0, h: 0 } };
+  if (!n) return { rows: [], labelW: 0, rowH: 0, size: 0, bin: { x: 0, y: 0, w: 0, h: 0 }, waiting: [] };
   const availH = box.h - binH - binGap;
   const rowH = Math.max(56, Math.min(maxRowH, Math.floor((availH - gap * (n - 1)) / n)));
   const labelW = Math.round(Math.min(170, Math.max(96, rowH * 0.72)));
@@ -130,18 +130,29 @@ export function tierLayout(tiers, box, { gap = 14, maxRowH = 220, binH = 130, bi
       slots: (row.items || []).map((_, j) => ({ x: labelW + pad + j * (size + slotGap), y: y + Math.round((rowH - size) / 2), size })),
     };
   });
-  const binW = Math.round(Math.min(box.w, Math.max(size * 2.4, box.w * 0.5)));
-  return { rows, labelW, rowH, size, bin: { x: Math.round((box.w - binW) / 2), y: top + rowsH + binGap, w: binW, h: binH } };
+  // Le bac prend toute la largeur : les logos y ATTENDENT, alignes dans l ordre ou la voix les cite (waiting[k] = logo k a plat).
+  const bin = { x: 0, y: top + rowsH + binGap, w: box.w, h: binH };
+  const flat = flattenTiers(list);
+  const order = flat.map((entry, k) => ({ k, at: tierArrival(entry.item?.at) })).sort((a, b) => (a.at - b.at) || (a.k - b.k));
+  const count = Math.max(1, flat.length);
+  const wsize = Math.max(28, Math.min(binH - 2 * 14, 104, Math.floor((box.w - 2 * pad - 12 * (count - 1)) / count)));
+  const totalW = count * wsize + (count - 1) * 12;
+  const startX = Math.round((box.w - totalW) / 2);
+  const waiting = [];
+  order.forEach(({ k }, pos) => { waiting[k] = { x: startX + pos * (wsize + 12), y: bin.y + Math.round((binH - wsize) / 2), size: wsize }; });
+  return { rows, labelW, rowH, size, bin, waiting };
 }
 
 /**
- * Pur : trajectoire d un logo, du centre du bac vers le centre de sa case : decalage de depart (dx, dy) a appliquer a
- * la position finale. Le runtime l amortit jusqu a 0 avec un petit rebond (`tier-glide`).
+ * Pur : trajectoire d un logo, du centre de sa place d attente (ou du bac) vers le centre de sa case : decalage de
+ * depart (dx, dy) a appliquer a la position finale. Le runtime l amortit jusqu a 0 avec un petit rebond (`tier-glide`).
  */
-export function tierGlideFrom(slot, bin) {
+export function tierGlideFrom(slot, from) {
+  const w = from.w ?? from.size;
+  const h = from.h ?? from.size;
   return {
-    dx: Math.round(bin.x + bin.w / 2 - (slot.x + slot.size / 2)),
-    dy: Math.round(bin.y + bin.h / 2 - (slot.y + slot.size / 2)),
+    dx: Math.round(from.x + w / 2 - (slot.x + slot.size / 2)),
+    dy: Math.round(from.y + h / 2 - (slot.y + slot.size / 2)),
   };
 }
 
@@ -169,11 +180,20 @@ export function tierListHtml(tiers, box, { fx, url, colors = [], z = 3 }) {
   }).join('');
 
   const logos = [];
+  let k = 0;
   list.forEach((row, r) => (row.items || []).forEach((item, j) => {
     const slot = g.rows[r].slots[j];
-    const { dx, dy } = tierGlideFrom(slot, g.bin);
+    const wait = g.waiting[k] || g.bin;
+    k += 1;
+    const arrive = Number(tierArrival(item.at).toFixed(3));
+    const { dx, dy } = tierGlideFrom(slot, wait);
+    // Le logo attend dans le bac jusqu a son mot, puis le meme logo glisse vers sa rangee.
     logos.push(fx(`<div class="logo-tile"><img alt="" src="${url(item.image)}"></div>`, {
-      x: slot.x, y: slot.y, w: slot.size, h: slot.size, enter: 'tier-glide', fixedEnter: true, at: Number(tierArrival(item.at).toFixed(3)),
+      x: wait.x, y: wait.y, w: wait.size ?? slot.size, h: wait.size ?? slot.size, enter: 'instant', fixedEnter: true, at: 0, until: arrive,
+      rot: 0, boil: 0, z, cls: 'tier-wait',
+    }));
+    logos.push(fx(`<div class="logo-tile"><img alt="" src="${url(item.image)}"></div>`, {
+      x: slot.x, y: slot.y, w: slot.size, h: slot.size, enter: 'tier-glide', fixedEnter: true, at: arrive,
       rot: 0, boil: 0, z, data: { 'from-x': dx, 'from-y': dy },
     }));
   }));

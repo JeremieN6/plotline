@@ -148,6 +148,14 @@ test('couleurs : une par rangee, derivees de l accent ; texte lisible', () => {
   assert.equal(inkOn('#101010'), '#ffffff');
 });
 
+test('chronometrage : l ordre d arrivee est celui de la VOIX, pas celui des rangees (S cite en dernier)', () => {
+  const words = 'En C Chargebee trop lourd En A Lemon Squeezy gere la TVA Et Stripe simple'.split(' ').map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.35 }));
+  const at = (text) => words.find((w) => w.text === text).start;
+  const tiers = [{ label: 'S', items: [{ image: 's', at: 'Stripe' }] }, { label: 'A', items: [{ image: 'a', at: 'Lemon Squeezy' }] }, { label: 'C', items: [{ image: 'c', at: 'Chargebee' }] }];
+  const flat = flattenTiers(resolveTierCues(tiers, words)).map(({ item }) => item.at);
+  assert.deepEqual(flat, [at('Stripe'), at('Lemon'), at('Chargebee')]);
+});
+
 test('chronometrage : mots declencheurs apres le precedent, repere hors texte entre voisins, parts egales sans mot', () => {
   const words = 'Quel outil ? Un Stripe simple Deux Lemon Squeezy gere la TVA Trois Chargebee lourd Quatre Paddle long'.split(' ')
     .map((text, i) => ({ text, start: i * 0.4, end: i * 0.4 + 0.35 }));
@@ -164,8 +172,7 @@ test('chronometrage : mots declencheurs apres le precedent, repere hors texte en
   assert.equal(flat[0], start('Stripe'));
   assert.equal(flat[1], start('Lemon'));
   assert.equal(flat[2], start('Chargebee'));
-  assert.ok(flat[3] >= flat[2] && flat[3] <= start('Paddle'), 'repere hors texte : entre ses voisins');
-  assert.ok(flat.every((v, k) => k === 0 || v >= flat[k - 1]), 'jamais de recul');
+  assert.ok(flat[3] > 0 && flat[3] <= words[words.length - 1].end, 'repere hors texte : reste dans la voix');
   // les libelles et la structure sont conserves
   assert.deepEqual(out.map((r) => r.label), ['1', '2', '3', '4']);
   assert.deepEqual(out.map((r) => r.items.length), [1, 1, 2, 1]);

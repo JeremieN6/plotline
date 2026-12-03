@@ -203,16 +203,27 @@ export function resolveTierCues(tiers, words = []) {
   if (!flat.length) return tiers || [];
   const last = words[words.length - 1];
   const end = last ? Number(last.end ?? last.start) : 0;
-  const hasCue = (item) => (typeof item?.at === 'number' ? item.at > 0 : String(item?.at ?? '').trim() !== '');
-  const resolved = flat.some(({ item }) => hasCue(item))
-    ? resolveItemCues(flat.map(({ item }) => ({ ...item })), words)
-    : flat.map(({ item }, k) => ({ ...item, at: Number((((k + 0.3) * end) / flat.length).toFixed(3)) }));
-  // Les instants ne reculent jamais.
-  let previous = 0;
-  return rebuildTiers(tiers, flat.map((entry, k) => {
-    previous = Math.max(previous, resolved[k].at);
-    return { ...entry, item: { ...resolved[k], at: previous } };
-  }));
+  const spoken = words.map((w) => normalizeWord(w.text));
+  const used = new Map(); // mot declencheur -> nombre de logos deja poses dessus (meme mot = occurrences successives)
+  const resolved = flat.map(({ item }, k) => {
+    const cue = item?.at;
+    if (typeof cue === 'number' && Number.isFinite(cue) && cue > 0) return cue;
+    const wanted = String(cue ?? '').split(/\s+/).map(normalizeWord).filter(Boolean);
+    if (wanted.length) {
+      const key = wanted.join(' ');
+      let skip = used.get(key) || 0;
+      for (let i = 0; i + wanted.length <= spoken.length; i += 1) {
+        if (wanted.every((w, j) => spoken[i + j] === w)) {
+          if (skip === 0) { used.set(key, (used.get(key) || 0) + 1); return Number(words[i].start); }
+          skip -= 1;
+        }
+      }
+    }
+    // Sans mot (ou mot introuvable) : parts egales de la voix.
+    return Number((((k + 0.3) * end) / flat.length).toFixed(3));
+  });
+  // L ordre d arrivee est celui de la VOIX, pas celui des rangees : aucun classement croissant impose.
+  return rebuildTiers(tiers, flat.map((entry, k) => ({ ...entry, item: { ...entry.item, at: resolved[k] } })));
 }
 
 // Coeur commun : `segments[i]` = { voiceStart, voiceEnd, words (temps absolus) }.
