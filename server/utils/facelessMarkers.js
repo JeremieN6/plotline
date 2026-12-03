@@ -9,12 +9,12 @@
  */
 
 import { libraryLogoIdFor } from './facelessLogoLibrary.js';
-import { TIER_MAX_ROWS } from './facelessTierList.js';
+import { TIER_LETTERS, TIER_MAX_ROWS } from './facelessTierList.js';
 
 const MARKER = /\[\s*(?:logo|image)\s*:\s*([^\]\n]{1,60}?)\s*\]/gi;
 
-// Marqueur de classement : `[classe : Stripe -> 1]` (le logo de Stripe entre dans la rangee « 1 »). Fleche : -> ou → ou =>.
-const TIER_MARKER = /\[\s*classe\s*:\s*([^\]\n]{1,60}?)\s*(?:->|→|=>)\s*(\d{1,2})\s*\]/gi;
+// Marqueur de classement : `[classe : Stripe -> S]` (le logo de Stripe entre dans la rangee « S » ; 1 a 5 = S a D). Fleche : -> ou → ou =>.
+const TIER_MARKER = /\[\s*classe\s*:\s*([^\]\n]{1,60}?)\s*(?:->|→|=>)\s*([A-Za-z0-9]{1,2})\s*\]/gi;
 
 /** Pur : le texte contient-il au moins un marqueur d image ? */
 export function hasImageMarkers(text) {
@@ -122,7 +122,14 @@ export function resolveImageMarkers(text, illustrations, { max = 6 } = {}) {
   return { say, images, notices };
 }
 
-/** Pur : le texte contient-il au moins un marqueur de classement ([classe : Nom -> 1]) ? */
+/** Pur : niveau (1 a 5) d une lettre S/A/B/C/D ou d un chiffre 1 a 5. */
+function tierLevel(value) {
+  const v = String(value).toUpperCase();
+  const at = TIER_LETTERS.indexOf(v);
+  return at >= 0 ? at + 1 : Number(v);
+}
+
+/** Pur : le texte contient-il au moins un marqueur de classement ([classe : Nom -> S]) ? */
 export function hasTierMarkers(text) {
   TIER_MARKER.lastIndex = 0;
   const found = TIER_MARKER.test(String(text ?? ''));
@@ -131,8 +138,8 @@ export function hasTierMarkers(text) {
 }
 
 /**
- * Pur : retire les marqueurs de classement du texte dit et les convertit en rangees : `[classe : Stripe -> 1]` place le
- * logo de Stripe dans la rangee « 1 » ; il entre au mot qui le precede (comme [logo : Nom]). Les rangees sont triees par
+ * Pur : retire les marqueurs de classement du texte dit et les convertit en rangees : `[classe : Stripe -> S]` place le
+ * logo de Stripe dans la rangee « S » ; il entre au mot qui le precede (comme [logo : Nom]). Les rangees sont triees par
  * niveau (1 en tete). Un niveau hors de 1 a 5 ou un logo introuvable est signale dans `notices`, jamais ignore en silence.
  * @returns {{ say: string, tiers: { label: string, items: { image: string, at: string }[] }[], notices: string[] }}
  */
@@ -146,7 +153,7 @@ export function resolveTierMarkers(text, illustrations) {
   for (const match of source.matchAll(TIER_MARKER)) {
     cleaned += source.slice(last, match.index);
     last = match.index + match[0].length;
-    entries.push({ name: match[1].trim(), level: Number(match[2]), cue: cueBefore(cleaned, match[1]) });
+    entries.push({ name: match[1].trim(), level: tierLevel(match[2]), cue: cueBefore(cleaned, match[1]) });
   }
   cleaned += source.slice(last);
   TIER_MARKER.lastIndex = 0;
@@ -154,17 +161,17 @@ export function resolveTierMarkers(text, illustrations) {
   const byLevel = new Map();
   for (const entry of entries) {
     if (!(entry.level >= 1 && entry.level <= TIER_MAX_ROWS)) {
-      notices.push(`Niveau « ${entry.level} » invalide pour « ${entry.name} » : les niveaux vont de 1 à ${TIER_MAX_ROWS}.`);
+      notices.push(`Niveau invalide pour « ${entry.name} » : les niveaux vont de S à ${TIER_LETTERS[TIER_MAX_ROWS - 1]}.`);
       continue;
     }
     const id = findIllustrationByName(entry.name, illustrations) || libraryLogoIdFor(entry.name);
     if (!id) {
-      notices.push(`Logo « ${entry.name} » introuvable (ni dans le dossier de la persona, ni dans la bibliothèque de logos) : importe-le dans le dossier (type « Logo de marque »), puis écris à nouveau [classe : ${entry.name} -> ${entry.level}].`);
+      notices.push(`Logo « ${entry.name} » introuvable (ni dans le dossier de la persona, ni dans la bibliothèque de logos) : importe-le dans le dossier (type « Logo de marque »), puis écris à nouveau [classe : ${entry.name} -> ${TIER_LETTERS[entry.level - 1]}].`);
       continue;
     }
     if (!byLevel.has(entry.level)) byLevel.set(entry.level, []);
     byLevel.get(entry.level).push({ image: id, at: entry.cue });
   }
-  const tiers = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([level, items]) => ({ label: String(level), items }));
+  const tiers = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([level, items]) => ({ label: TIER_LETTERS[level - 1], items }));
   return { say: cleaned.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim(), tiers, notices };
 }

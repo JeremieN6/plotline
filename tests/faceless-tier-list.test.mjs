@@ -47,8 +47,8 @@ test('sanitizeTiers : cas limites (1 seul logo, rangee vide, libelles par defaut
 
   // libelles vides : numeriques ; une rangee vide est supprimee MAIS les suivantes gardent leur numero d origine
   const out = sanitizeTiers([row('', 'a'), { label: '', items: [] }, row('', 'b'), row('', 'c')], { validImage });
-  assert.deepEqual(out.map((r) => r.label), ['1', '3', '4']);
-  assert.equal(tierDefaultLabel(0), '1');
+  assert.deepEqual(out.map((r) => r.label), ['S', 'B', 'C']);
+  assert.equal(tierDefaultLabel(0), 'S');
 
   // libelle libre : 12 caracteres, espaces nettoyes
   const long = sanitizeTiers([row('  Incontournable absolu  ', 'a', 'b')], { validImage });
@@ -63,7 +63,7 @@ test('sanitizeFacelessScene : classement valide, noms de marques resolus, repli 
   }, { illustrationIds: ids, illustrations });
   assert.equal(ok.layout, 'tier');
   assert.deepEqual(ok.tiers.map((r) => r.items[0].image), ['lib-stripe', 'lib-paddle']);
-  assert.equal(ok.tiers[1].label, '2');
+  assert.equal(ok.tiers[1].label, 'A');
 
   const notices = [];
   const unknown = sanitizeFacelessScene({
@@ -285,7 +285,7 @@ test('editeur : champs du classement, limites miroir du serveur, avertissement s
 test('trame « classement » : accroche, classement a 4 rangees numerotees, fin ; rien n est invente', () => {
   const plan = tierStarterPlan();
   assert.deepEqual(plan.scenes.map((s) => s.layout), ['hook', 'tier', 'avatar']);
-  assert.deepEqual(plan.scenes[1].tiers.map((r) => r.label), ['1', '2', '3', '4']);
+  assert.deepEqual(plan.scenes[1].tiers.map((r) => r.label), ['S', 'A', 'B', 'C']);
   assert.ok(plan.scenes[1].tiers.every((r) => r.items.length === 0));
   assert.ok(plan.scenes.length <= MAX_PLAN_SCENES && MAX_PLAN_SCENES === MAX_SCENES);
   // une trame vide ne produit aucune scene (rien a dire) : pas de depense possible sans texte
@@ -303,13 +303,13 @@ test('rebuildTiers : reconstruit les rangees depuis la liste a plat', () => {
 
 test('marqueur [classe : Nom -> N] : retire de la voix, rangees par niveau, repere = mot dit juste avant', async () => {
   const { hasTierMarkers, resolveTierMarkers } = await import('../server/utils/facelessMarkers.js');
-  const say = 'Un, Stripe [classe : Stripe -> 1] : simple. Deux, Lemon Squeezy [classe : Lemon Squeezy -> 2]. Trois, Paddle [classe : Paddle → 4] et PayPal [classe : PayPal -> 4].';
+  const say = 'Un, Stripe [classe : Stripe -> S] : simple. Deux, Lemon Squeezy [classe : Lemon Squeezy -> a]. Trois, Paddle [classe : Paddle → 4] et PayPal [classe : PayPal -> C].';
   assert.equal(hasTierMarkers(say), true);
   assert.equal(hasTierMarkers('Texte [logo : Claude] sans classement.'), false);
   const out = resolveTierMarkers(say, {});
   assert.ok(!out.say.includes('[') && !out.say.includes('classe'));
   assert.equal(out.say, 'Un, Stripe: simple. Deux, Lemon Squeezy. Trois, Paddle et PayPal.');
-  assert.deepEqual(out.tiers.map((r) => r.label), ['1', '2', '4']);
+  assert.deepEqual(out.tiers.map((r) => r.label), ['S', 'A', 'C']);
   assert.deepEqual(out.tiers[0].items, [{ image: 'lib-stripe', at: 'Stripe' }]);
   assert.deepEqual(out.tiers[1].items, [{ image: 'lib-lemonsqueezy', at: 'Lemon Squeezy' }]);
   assert.deepEqual(out.tiers[2].items.map((i) => i.image), ['lib-paddle', 'lib-paypal']);
@@ -325,7 +325,7 @@ test('marqueur [classe : Nom -> N] : retire de la voix, rangees par niveau, repe
   const scene = sanitizeFacelessScene({ say, layout: 'avatar' }, { illustrationIds: ids, illustrations, notices });
   assert.equal(scene.layout, 'tier');
   assert.equal(scene.say, 'Un, Stripe: simple. Deux, Lemon Squeezy. Trois, Paddle et PayPal.');
-  assert.deepEqual(scene.tiers.map((r) => r.label), ['1', '2', '4']);
+  assert.deepEqual(scene.tiers.map((r) => r.label), ['S', 'A', 'C']);
   const none = sanitizeFacelessScene({ say: 'Un [classe : Zorglub -> 1].', layout: 'avatar' }, { illustrationIds: ids, illustrations, notices });
   assert.equal(none.layout, 'avatar');
   assert.ok(!none.say.includes('['));

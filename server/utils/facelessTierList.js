@@ -1,6 +1,6 @@
 /**
  * Classement (tier list) : des logos entrent un par un au MOT DIT qui les declenche et glissent d un bac vers leur
- * rangee, qui porte un niveau (« 1 » a « 4 » par defaut). Tout est pur et independant du modele visuel, sur le modele de
+ * rangee, qui porte un niveau (« S », « A », « B », « C » par defaut). Tout est pur et independant du modele visuel, sur le modele de
  * facelessLogoGrid.js : un modele visuel appelle `tierListHtml` avec sa zone et son habillage (voir `tierCss`).
  *
  * Donnees de la scene (mise en page `tier`) : `tiers` = [{ label, items: [{ image, at }] }]. `image` = id d une
@@ -25,7 +25,8 @@ export const TIER_LAND_SECONDS = 0.24;
 export const TIER_FIRST_AT = 0.3;
 
 /** Pur : libelle par defaut d une rangee (numerique : « 1 » pour la rangee de tete). */
-export const tierDefaultLabel = (index) => String(index + 1);
+export const TIER_LETTERS = ['S', 'A', 'B', 'C', 'D'];
+export const tierDefaultLabel = (index) => TIER_LETTERS[index] || String(index + 1);
 
 const collapse = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 

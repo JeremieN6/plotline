@@ -246,7 +246,7 @@
             <li v-for="(row, rowIndex) in scene.tiers || []" :key="rowIndex" class="space-y-2 rounded-ui-ctl border border-ui-line-soft p-3">
               <div class="flex flex-wrap items-end gap-2">
                 <UiField label="Niveau" :for-id="`plan-tier-label-${index}-${rowIndex}`" class="w-32">
-                  <UiInput :id="`plan-tier-label-${index}-${rowIndex}`" v-model="row.label" :maxlength="specOf(scene).tier.labelMax" :placeholder="String(rowIndex + 1)" />
+                  <UiInput :id="`plan-tier-label-${index}-${rowIndex}`" v-model="row.label" :maxlength="specOf(scene).tier.labelMax" :placeholder="['S', 'A', 'B', 'C', 'D'][rowIndex] || String(rowIndex + 1)" />
                 </UiField>
                 <div class="ml-auto flex gap-1">
                   <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="rowIndex === 0" aria-label="Monter la rangée" @click="moveTierRow(scene, rowIndex, -1)">↑</button>
@@ -279,7 +279,7 @@
             </li>
           </ol>
           <UiButton variant="secondary" size="sm" :disabled="(scene.tiers || []).length >= specOf(scene).tier.maxRows" @click="addTierRow(scene)">+ Rangée</UiButton>
-          <p class="text-xs leading-5 text-ui-ink-muted">Rangée de tête en premier. Chaque logo entre au mot que tu dis (« Stripe »…) et glisse vers sa rangée ; sans mot, les logos entrent à intervalles réguliers. Les logos viennent du dossier de la persona ou de la bibliothèque : l’ordre est le tien, rien n’est inventé. Raccourci : écris [classe : Stripe -> 1] dans « Ce que dit la voix », juste après le mot, pour placer Stripe dans la rangée 1 (converti au lancement ; jamais lu à voix haute).</p>
+          <p class="text-xs leading-5 text-ui-ink-muted">Rangée de tête en premier. Chaque logo entre au mot que tu dis (« Stripe »…) et glisse vers sa rangée ; sans mot, les logos entrent à intervalles réguliers. Les logos viennent du dossier de la persona ou de la bibliothèque : l’ordre est le tien, rien n’est inventé. Raccourci : écris [classe : Stripe -> S] dans « Ce que dit la voix », juste après le mot, pour placer Stripe dans la rangée S (converti au lancement ; jamais lu à voix haute).</p>
         </div>
         <UiAlert v-if="problemOf(scene)" tone="info">{{ problemOf(scene) }}</UiAlert>
       </li>

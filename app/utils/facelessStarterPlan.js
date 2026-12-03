@@ -34,7 +34,7 @@ export function starterPlan() {
 }
 
 /**
- * Trame « classement » (tier list) : une accroche, une scène de classement à 4 rangées numérotées (« 1 » à « 4 »), une fin.
+ * Trame « classement » (tier list) : une accroche, une scène de classement à 4 rangées numérotées (S, A, B, C), une fin.
  * Les textes et les logos sont vides : rien n'est inventé, c'est le créateur qui donne le classement.
  */
 export function tierStarterPlan() {
@@ -45,7 +45,7 @@ export function tierStarterPlan() {
     theme: 'papercraft-pastel',
     scenes: [
       blankScene({ layout: 'hook' }),
-      blankScene({ layout: 'tier', tiers: [1, 2, 3, 4].map((n) => ({ label: String(n), items: [] })) }),
+      blankScene({ layout: 'tier', tiers: ['S', 'A', 'B', 'C'].map((label) => ({ label, items: [] })) }),
       blankScene({ layout: 'avatar', bg: 'dark' }),
     ],
   }
