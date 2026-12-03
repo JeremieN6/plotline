@@ -95,6 +95,7 @@ export function pickIllustrations(plan, available) {
     const find = (id) => available[id] || libraryEntryFor(id);
     if (scene?.image && find(scene.image)) used[scene.image] = find(scene.image);
     for (const entry of scene?.images || []) if (entry?.id && find(entry.id)) used[entry.id] = find(entry.id);
+    for (const row of scene?.tiers || []) for (const entry of row?.items || []) if (entry?.image && find(entry.image)) used[entry.image] = find(entry.image);
   }
   return used;
 }

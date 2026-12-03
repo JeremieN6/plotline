@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
   return {
     cloneVoices,
     // Logos de la bibliotheque embarquee : l editeur propose de les inserer dans le texte dit.
-    libraryLogos: listLibraryLogos().map(({ title }) => ({ value: title, label: title })),
+    libraryLogos: listLibraryLogos().map(({ slug, title }) => ({ value: title, label: title, id: `lib-${slug}` })),
     audioTags: Object.entries(AUDIO_TAGS).map(([tag, description]) => ({ tag, description })),
     voices: FACELESS_VOICES,
     defaultVoiceId: DEFAULT_FACELESS_VOICE_ID,

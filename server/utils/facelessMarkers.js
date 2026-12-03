@@ -9,8 +9,12 @@
  */
 
 import { libraryLogoIdFor } from './facelessLogoLibrary.js';
+import { TIER_MAX_ROWS } from './facelessTierList.js';
 
 const MARKER = /\[\s*(?:logo|image)\s*:\s*([^\]\n]{1,60}?)\s*\]/gi;
+
+// Marqueur de classement : `[classe : Stripe -> 1]` (le logo de Stripe entre dans la rangee « 1 »). Fleche : -> ou → ou =>.
+const TIER_MARKER = /\[\s*classe\s*:\s*([^\]\n]{1,60}?)\s*(?:->|→|=>)\s*(\d{1,2})\s*\]/gi;
 
 /** Pur : le texte contient-il au moins un marqueur d image ? */
 export function hasImageMarkers(text) {
@@ -35,6 +39,18 @@ function wordKey(word) {
 }
 
 /**
+ * Pur : repere (mot dit) qui declenche un marqueur place juste apres `before` : le mot juste avant ; si le nom est dit
+ * dans les 3 mots qui precedent (« Claude Code [logo : Claude] »), des ce mot-la.
+ */
+function cueBefore(before, name) {
+  const words = String(before ?? '').split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
+  const recent = words.slice(-3);
+  const first = wordKey(String(name).split(/\s+/)[0]);
+  const at = first ? recent.findIndex((word) => wordKey(word) === first) : -1;
+  return at >= 0 ? recent.slice(at).join(' ') : (recent[recent.length - 1] || '');
+}
+
+/**
  * Pur : retire les marqueurs du texte et note, pour chacun, son nom et le repere du mot dit qui
  * le declenche (`cue`). Le repere est le mot juste avant le marqueur ; si le nom de l image
  * est dit dans les 3 mots qui precedent (« Claude Code [logo : Claude] »), l image apparait des
@@ -52,12 +68,7 @@ export function extractImageMarkers(text) {
     cleaned += source.slice(last, match.index);
     last = match.index + match[0].length;
     const name = match[1].trim();
-    const before = cleaned.split(/\s+/).map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')).filter(Boolean);
-    const recent = before.slice(-3);
-    const first = wordKey(name.split(/\s+/)[0]);
-    const at = first ? recent.findIndex((word) => wordKey(word) === first) : -1;
-    const cue = at >= 0 ? recent.slice(at).join(' ') : (recent[recent.length - 1] || '');
-    markers.push({ name, cue });
+    markers.push({ name, cue: cueBefore(cleaned, name) });
   }
 
   cleaned += source.slice(last);
@@ -109,4 +120,51 @@ export function resolveImageMarkers(text, illustrations, { max = 6 } = {}) {
     images.length = max;
   }
   return { say, images, notices };
+}
+
+/** Pur : le texte contient-il au moins un marqueur de classement ([classe : Nom -> 1]) ? */
+export function hasTierMarkers(text) {
+  TIER_MARKER.lastIndex = 0;
+  const found = TIER_MARKER.test(String(text ?? ''));
+  TIER_MARKER.lastIndex = 0;
+  return found;
+}
+
+/**
+ * Pur : retire les marqueurs de classement du texte dit et les convertit en rangees : `[classe : Stripe -> 1]` place le
+ * logo de Stripe dans la rangee « 1 » ; il entre au mot qui le precede (comme [logo : Nom]). Les rangees sont triees par
+ * niveau (1 en tete). Un niveau hors de 1 a 5 ou un logo introuvable est signale dans `notices`, jamais ignore en silence.
+ * @returns {{ say: string, tiers: { label: string, items: { image: string, at: string }[] }[], notices: string[] }}
+ */
+export function resolveTierMarkers(text, illustrations) {
+  const source = String(text ?? '');
+  const entries = [];
+  const notices = [];
+  let cleaned = '';
+  let last = 0;
+  TIER_MARKER.lastIndex = 0;
+  for (const match of source.matchAll(TIER_MARKER)) {
+    cleaned += source.slice(last, match.index);
+    last = match.index + match[0].length;
+    entries.push({ name: match[1].trim(), level: Number(match[2]), cue: cueBefore(cleaned, match[1]) });
+  }
+  cleaned += source.slice(last);
+  TIER_MARKER.lastIndex = 0;
+
+  const byLevel = new Map();
+  for (const entry of entries) {
+    if (!(entry.level >= 1 && entry.level <= TIER_MAX_ROWS)) {
+      notices.push(`Niveau « ${entry.level} » invalide pour « ${entry.name} » : les niveaux vont de 1 à ${TIER_MAX_ROWS}.`);
+      continue;
+    }
+    const id = findIllustrationByName(entry.name, illustrations) || libraryLogoIdFor(entry.name);
+    if (!id) {
+      notices.push(`Logo « ${entry.name} » introuvable (ni dans le dossier de la persona, ni dans la bibliothèque de logos) : importe-le dans le dossier (type « Logo de marque »), puis écris à nouveau [classe : ${entry.name} -> ${entry.level}].`);
+      continue;
+    }
+    if (!byLevel.has(entry.level)) byLevel.set(entry.level, []);
+    byLevel.get(entry.level).push({ image: id, at: entry.cue });
+  }
+  const tiers = [...byLevel.entries()].sort((a, b) => a[0] - b[0]).map(([level, items]) => ({ label: String(level), items }));
+  return { say: cleaned.replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim(), tiers, notices };
 }

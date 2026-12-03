@@ -236,6 +236,51 @@
             </UiField>
           </div>
         </div>
+        <div v-if="specOf(scene).tier" class="space-y-3">
+          <p class="text-xs font-semibold text-ui-ink">
+            Rangées du classement
+            <span class="font-normal text-ui-ink-muted">({{ tierLogoCount(scene) }} / {{ specOf(scene).tier.maxLogos }} logos, 2 au minimum ; {{ specOf(scene).tier.maxPerRow }} par rangée)</span>
+          </p>
+          <UiAlert v-if="!specOf(scene).tier.drawn" tone="info">Ce modèle visuel ne dessine pas les rangées : les logos défilent, chacun au mot dit qui le déclenche. Les rangées sont dessinées par les modèles Fenêtre et Dashboard.</UiAlert>
+          <ol class="space-y-3">
+            <li v-for="(row, rowIndex) in scene.tiers || []" :key="rowIndex" class="space-y-2 rounded-ui-ctl border border-ui-line-soft p-3">
+              <div class="flex flex-wrap items-end gap-2">
+                <UiField label="Niveau" :for-id="`plan-tier-label-${index}-${rowIndex}`" class="w-32">
+                  <UiInput :id="`plan-tier-label-${index}-${rowIndex}`" v-model="row.label" :maxlength="specOf(scene).tier.labelMax" :placeholder="String(rowIndex + 1)" />
+                </UiField>
+                <div class="ml-auto flex gap-1">
+                  <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="rowIndex === 0" aria-label="Monter la rangée" @click="moveTierRow(scene, rowIndex, -1)">↑</button>
+                  <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="rowIndex === scene.tiers.length - 1" aria-label="Descendre la rangée" @click="moveTierRow(scene, rowIndex, 1)">↓</button>
+                  <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-danger-ink hover:bg-ui-danger-soft" @click="removeTierRow(scene, rowIndex)">Retirer la rangée</button>
+                </div>
+              </div>
+              <ul v-if="(row.items || []).length" class="space-y-2">
+                <li v-for="(item, itemIndex) in row.items" :key="item.image" class="flex flex-wrap items-center gap-2 rounded-ui-ctl border border-ui-line-soft p-2">
+                  <img v-if="illustrationUrl(item.image)" :src="illustrationUrl(item.image)" alt="" class="h-10 w-10 shrink-0 rounded-ui-tag border border-ui-line object-cover">
+                  <span class="min-w-0 basis-32 truncate text-sm font-semibold text-ui-ink">{{ tierImageName(item.image) }}</span>
+                  <div class="min-w-0 flex-1 basis-48">
+                    <UiInput v-model="item.at" maxlength="40" placeholder="Mot dit qui fait entrer ce logo" :aria-label="`Mot qui fait entrer ${tierImageName(item.image)}`" />
+                    <p v-if="!cueIsSpoken(scene.say, item.at)" class="mt-1 text-xs text-ui-danger-ink">Ce mot n’est pas dans « Ce que dit la voix » : le logo entrera à un moment approximatif.</p>
+                  </div>
+                  <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="itemIndex === 0" aria-label="Monter le logo" @click="moveTierItem(row, itemIndex, -1)">↑</button>
+                  <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="itemIndex === row.items.length - 1" aria-label="Descendre le logo" @click="moveTierItem(row, itemIndex, 1)">↓</button>
+                  <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-danger-ink hover:bg-ui-danger-soft" @click="removeTierItem(row, itemIndex)">Retirer</button>
+                </li>
+              </ul>
+              <p v-else class="text-xs text-ui-ink-muted">Aucun logo : une rangée vide n’est pas dessinée.</p>
+              <UiSelect
+                :id="`plan-tier-add-${index}-${rowIndex}`"
+                :model-value="''"
+                :options="tierChoices"
+                :disabled="!canAddTierItem(scene, row)"
+                :aria-label="`Ajouter un logo à la rangée ${rowIndex + 1}`"
+                @update:model-value="(id) => addTierItem(scene, row, id)"
+              />
+            </li>
+          </ol>
+          <UiButton variant="secondary" size="sm" :disabled="(scene.tiers || []).length >= specOf(scene).tier.maxRows" @click="addTierRow(scene)">+ Rangée</UiButton>
+          <p class="text-xs leading-5 text-ui-ink-muted">Rangée de tête en premier. Chaque logo entre au mot que tu dis (« Stripe »…) et glisse vers sa rangée ; sans mot, les logos entrent à intervalles réguliers. Les logos viennent du dossier de la persona ou de la bibliothèque : l’ordre est le tien, rien n’est inventé. Raccourci : écris [classe : Stripe -> 1] dans « Ce que dit la voix », juste après le mot, pour placer Stripe dans la rangée 1 (converti au lancement ; jamais lu à voix haute).</p>
+        </div>
         <UiAlert v-if="problemOf(scene)" tone="info">{{ problemOf(scene) }}</UiAlert>
       </li>
     </ol>
@@ -280,7 +325,7 @@
 // Plan de montage d une video faceless, ecrit par Claude puis relu par le createur AVANT toute depense
 // de voix ou de rendu. Le createur a le dernier mot : chaque scene est editable, et le plan peut etre
 // revise en langage naturel. Les autres champs (elements de liste, poses d avatar, bruitages) sont gardes tels quels.
-import { LAYOUT_LABELS, sceneFieldsFor, incompleteReason, cueIsSpoken } from '~/utils/facelessSceneFields'
+import { LAYOUT_LABELS, sceneFieldsFor, incompleteReason, cueIsSpoken, tierLogoCount } from '~/utils/facelessSceneFields'
 import { blankScene, MAX_PLAN_SCENES } from '~/utils/facelessStarterPlan'
 
 const props = defineProps({
@@ -399,6 +444,53 @@ function moveImage(scene, index, delta) {
 }
 function removeImage(scene, index) {
   scene.images.splice(index, 1)
+}
+
+// Classement (tier list) : rangees de logos, chacun declenche par un mot dit.
+const tierChoices = computed(() => [
+  { value: '', label: 'Ajouter un logo à cette rangée…' },
+  ...props.illustrations.map((item) => ({ value: item.id, label: `Dossier · ${item.label}` })),
+  ...props.logoOptions.filter((option) => option.id).map((option) => ({ value: option.id, label: `Bibliothèque · ${option.label}` })),
+])
+function tierImageName(id) {
+  return props.illustrations.find((item) => item.id === id)?.label || props.logoOptions.find((option) => option.id === id)?.label || id
+}
+function ensureTiers() {
+  for (const scene of plan.value.scenes) {
+    if (scene.layout === 'tier' && !Array.isArray(scene.tiers)) scene.tiers = [1, 2, 3, 4].map((n) => ({ label: String(n), items: [] }))
+  }
+}
+watch(() => plan.value.scenes.map((scene) => scene.layout).join('|'), ensureTiers, { immediate: true })
+const canAddTierItem = (scene, row) => (row.items || []).length < 3 && tierLogoCount(scene) < 8
+function addTierItem(scene, row, id) {
+  if (!id || !canAddTierItem(scene, row)) return
+  const used = (scene.tiers || []).some((other) => (other.items || []).some((item) => item.image === id))
+  if (used) return
+  if (!Array.isArray(row.items)) row.items = []
+  row.items.push({ image: id, at: '' })
+  previews.value = {}
+}
+function removeTierItem(row, index) {
+  row.items.splice(index, 1)
+  previews.value = {}
+}
+function moveTierItem(row, index, delta) {
+  const target = index + delta
+  if (target < 0 || target >= row.items.length) return
+  ;[row.items[index], row.items[target]] = [row.items[target], row.items[index]]
+}
+function addTierRow(scene) {
+  if (!Array.isArray(scene.tiers)) scene.tiers = []
+  if (scene.tiers.length < 5) scene.tiers.push({ label: String(scene.tiers.length + 1), items: [] })
+}
+function removeTierRow(scene, index) {
+  scene.tiers.splice(index, 1)
+  previews.value = {}
+}
+function moveTierRow(scene, index, delta) {
+  const target = index + delta
+  if (target < 0 || target >= scene.tiers.length) return
+  ;[scene.tiers[index], scene.tiers[target]] = [scene.tiers[target], scene.tiers[index]]
 }
 
 // Apercu d une scene : une image fixe rendue par le serveur (gratuit : ni Claude, ni voix). Par numero de scene.

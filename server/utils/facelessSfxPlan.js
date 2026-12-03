@@ -39,12 +39,12 @@ export function adaptSfxName(name, key) {
  *  - aucun son dans une scene de moins de `minScene` secondes (1,5 s pour un son du moteur) ;
  *  - un son de Claude ne demarre jamais avant la fin du premier mot de la scene (un son du moteur est cale sur
  *    l animation, la voix baisse dessous) ;
- *  - au moins `minGap` secondes entre deux sons ; le plus important (poids) reste : un son de sens cale sur un mot
+ *  - au moins `minGap` secondes entre deux sons (`minGapPlace` entre deux logos d un meme classement) ; le plus important (poids) reste : un son de sens cale sur un mot
  *    (1,3) passe avant un tampon (1,5 : le plus fort) ou une rangee de liste (1), puis le plus tot ;
  *  - jamais deux fois le meme son de suite (sauf les rangees d une meme liste) ;
  *  - chaque son est coupe (`maxDur`) avant le son suivant et avant la scene suivante.
  */
-export function finalizeSfx(sfx, scenes, { paletteKey = 'full', minGap = 1.8, minScene = 2, minSceneEngine = 1.5 } = {}) {
+export function finalizeSfx(sfx, scenes, { paletteKey = 'full', minGap = 1.8, minGapPlace = 0.45, minScene = 2, minSceneEngine = 1.5 } = {}) {
   const sceneAt = (entry) => scenes[entry.scene] || scenes.find((s) => entry.start >= s.start && entry.start < s.end);
   const candidates = [];
   for (const entry of sfx || []) {
@@ -60,14 +60,16 @@ export function finalizeSfx(sfx, scenes, { paletteKey = 'full', minGap = 1.8, mi
   // Priorite au poids, puis au plus tot ; on garde ceux qui respectent l ecart.
   const kept = [];
   for (const entry of [...candidates].sort((a, b) => (b.weight - a.weight) || a.start - b.start)) {
-    if (kept.every((other) => Math.abs(other.start - entry.start) >= minGap)) kept.push(entry);
+    // Les logos d un meme classement se placent parfois a moins de 1,8 s l un de l autre : ils ont leur propre ecart.
+    const gapFor = (other) => (other.role === 'place' && entry.role === 'place' && other.scene === entry.scene ? minGapPlace : minGap);
+    if (kept.every((other) => Math.abs(other.start - entry.start) >= gapFor(other))) kept.push(entry);
   }
   kept.sort((a, b) => a.start - b.start);
 
   const out = [];
   for (const entry of kept) {
     const previous = out[out.length - 1];
-    const sameList = previous && previous.role === 'item' && entry.role === 'item' && previous.scene === entry.scene;
+    const sameList = previous && ['item', 'place'].includes(previous.role) && entry.role === previous.role && previous.scene === entry.scene;
     if (previous && previous.name === entry.name && !sameList) continue;
     out.push(entry);
   }

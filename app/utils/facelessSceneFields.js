@@ -11,6 +11,7 @@ export const LAYOUT_LABELS = {
   stat: 'Chiffre clé',
   photo: 'Photo',
   slideshow: 'Défilé d’images',
+  tier: 'Classement (tier list)',
   logo: 'Logo',
   label: 'Étiquette de produit',
 }
@@ -31,6 +32,7 @@ const BASE = {
   ],
   photo: [{ key: 'text', label: 'Légende de l’image', max: 110 }],
   slideshow: [{ key: 'text', label: 'Légende (facultative)', max: 110 }],
+  tier: [{ key: 'title', label: 'Petit libellé au-dessus du classement', max: 40 }],
   logo: [{ key: 'word', label: 'Nom à afficher', required: true, max: 14 }],
   label: [{ key: 'text', label: 'Verdict (ligne du bas)', max: 110 }],
 }
@@ -56,7 +58,7 @@ const KICKER_TEMPLATES = ['herbier', 'journal', 'fenetre', 'dashboard']
 
 // Onglet / libelle court (champ « tab ») : ou il sert, et a quoi.
 const TAB_LAYOUTS = {
-  fenetre: ['hook', 'title', 'list', 'word', 'stat', 'avatar', 'photo', 'logo'],
+  fenetre: ['hook', 'title', 'list', 'word', 'stat', 'avatar', 'photo', 'logo', 'tier'],
   editeur: ['hook', 'list', 'photo', 'stat', 'title'],
   brutal: ['hook'],
   dashboard: ['hook', 'title', 'photo'],
@@ -146,6 +148,8 @@ export function sceneFieldsFor(layout, template = 'classic') {
     slideshow: kind === 'slideshow' ? { max: 5, maxStack: 6, min: 2, stack: LOGO_STACK_TEMPLATES.includes(template) } : null,
     // Type de la notification (champ `tabTone`) : seul le modele Dashboard en dessine une, sur un chapitre.
     toast: template === 'dashboard' && kind === 'title',
+    // Classement : limites (miroir de server/utils/facelessTierList.js) ; `drawn` = le modele dessine les rangees, sinon les logos defilent.
+    tier: kind === 'tier' ? { minRows: 2, maxRows: 5, maxLogos: 8, maxPerRow: 3, labelMax: 12, drawn: TIER_TEMPLATES.includes(template) } : null,
     compare,
     series: template === 'dashboard' && kind === 'stat' ? { max: 8 } : null,
     emoji: sceneEmoji(template, kind),
@@ -154,6 +158,9 @@ export function sceneFieldsFor(layout, template = 'classic') {
 
 /** Modeles qui savent afficher des logos qui s ajoutent un a un (miroir de `logoStack` dans le registre ENGINES). */
 export const LOGO_STACK_TEMPLATES = ['dashboard']
+
+/** Modeles qui dessinent le classement en rangees (miroir de `tierList` dans le registre ENGINES) ; les autres montrent les logos qui defilent. */
+export const TIER_TEMPLATES = ['fenetre', 'dashboard']
 
 /** Pur : texte d avertissement si la scene va retomber sur « avatar » au rendu (comme le fait le serveur). */
 export function incompleteReason(scene, template = 'classic') {
@@ -165,6 +172,7 @@ export function incompleteReason(scene, template = 'classic') {
     const filled = (scene.items || []).filter((item) => String(item?.text || '').trim()).length
     return filled < 2 ? 'Il faut au moins 2 éléments, sinon la scène s’affichera comme « Avatar ».' : ''
   }
+  if (layout === 'tier') return tierLogoCount(scene) < 2 ? 'Il faut au moins 2 logos dans les rangées, sinon la scène s’affichera comme « Avatar ».' : ''
   if (layout === 'slideshow') return (scene.images || []).length < 2 ? 'Choisis au moins 2 images, sinon la scène s’affichera comme « Avatar » (une seule image = une scène Photo).' : ''
   if (layout === 'photo') return scene.image || scene.newImage ? '' : 'Choisis une image, sinon la scène s’affichera comme « Avatar ».'
   for (const field of spec.fields) {
@@ -173,6 +181,13 @@ export function incompleteReason(scene, template = 'classic') {
     }
   }
   return ''
+}
+
+/** Pur : nombre de logos (distincts, avec une image) des rangees d un classement. */
+export function tierLogoCount(scene) {
+  const seen = new Set()
+  for (const row of scene?.tiers || []) for (const item of row?.items || []) if (item?.image) seen.add(item.image)
+  return seen.size
 }
 
 const normalizeWord = (word) => String(word || '')

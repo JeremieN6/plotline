@@ -12,10 +12,11 @@
 import { pace } from './facelessTemplateEditeur.js';
 import { canOpen } from './facelessOpening.js';
 import { FACELESS_SFX_PALETTES } from '../data/facelessSfxPalettes.js';
+import { flattenTiers, tierLandingAt } from './facelessTierList.js';
 
 // Son de chaque role pour la palette "full" (DA personnalisee ou papercraft : les sons d origine).
 const FULL_BY_ROLE = {
-  appear: 'paper/paper-cutout-place', item: 'paper/sticker-peel', chapter: 'paper/paper-flip', strong: 'paper/stamp-thump',
+  appear: 'paper/paper-cutout-place', place: 'paper/paper-cutout-place', item: 'paper/sticker-peel', chapter: 'paper/paper-flip', strong: 'paper/stamp-thump',
   click: 'girly/mouse-click-soft', good: 'girly/sparkle-twinkle', error: 'fail-error/nope', write: 'paper/pencil-scribble',
 };
 
@@ -58,6 +59,10 @@ export function sceneSoundEvents(scene, { template = 'classic' } = {}) {
       break;
     case 'logo':
       add('strong', 0.25, 1);
+      break;
+    case 'tier':
+      // Classement : un son de placement quand chaque logo touche sa rangee (arrivee + fin du glissement).
+      for (const { item } of flattenTiers(scene.tiers)) add('place', tierLandingAt(item.at), 1.1);
       break;
     case 'stat':
       add('click', 0.3, 0.9);

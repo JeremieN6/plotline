@@ -9,6 +9,8 @@
  */
 
 import { canOpen, joinOpeningWords, openingText } from './facelessOpening.js';
+import { logoTileCss } from './facelessLogoGrid.js';
+import { tierCss, tierRowColors } from './facelessTierList.js';
 
 // Fenetre : x 80, largeur 900, haut y 470 ; hauteur selon la scene, bas max y 1650.
 const WIN_X = 80;
@@ -33,6 +35,8 @@ const SPOTS = {
   photo: { cx: 190, head: { w: 340, bottom: 1760 }, body: 360 },
   logo: { cx: 540, head: { w: 520, bottom: 1700 }, body: 560 },
   opening: { cx: 540, head: { w: 640, bottom: 1800 }, body: 660 },
+  // Classement : petit avatar en bas a droite, hors du bac (centre) et des rangees.
+  tier: { cx: 925, head: { w: 280, bottom: 1750 }, body: 300 },
 };
 
 const SCREEN = '#0e0e10';
@@ -260,6 +264,15 @@ const LAYOUTS = {
       + (scene.text ? `<div class="kicker shot-cap">// ${esc(String(scene.text).replace(/\*\*/g, ''))}</div>` : '');
     return windowBox(ctx, { h, tab: tabOf(scene), inner, screenClass: 'tight' }) + avatar(ctx, scene, 'photo');
   },
+  // Classement : des logos glissent d un bac vers leur rangee (niveau « 1 » a « 4 »), chacun sur le mot qui le nomme.
+  tier(scene, ctx) {
+    const h = 1180;
+    const kicker = scene.title ? `<div class="kicker">// ${esc(String(scene.title).replace(/\*\*/g, ''))}</div>` : '';
+    // Ecran « serre » : 24 px de marge a l interieur ; la hauteur utile retire la barre, les bordures et le libelle.
+    const box = { w: WIN_W - 20 - 48 - 48, h: h - 20 - 96 - 48 - 48 - (kicker ? 52 : 0) };
+    const board = ctx.tierList(scene.tiers || [], box, { colors: tierRowColors((scene.tiers || []).length, ctx.style.palette.accent) });
+    return windowBox(ctx, { h, tab: tabOf(scene), inner: kicker + board, screenClass: 'tight' }) + avatar(ctx, scene, 'tier');
+  },
   // Nom d une marque ou d un outil : son icone et son nom.
   logo(scene, ctx) {
     const h = 640;
@@ -338,6 +351,8 @@ body{background:${p.background};font-family:"${fontFamily}",${emojiFonts},sans-s
 .bar.b1{background:var(--dom)}.bar.b2{background:var(--accent2)}
 .shot{display:block;width:100%;flex:1;min-height:0;object-fit:cover;border-radius:22px;background:#222}
 .shot-cap{padding:0 10px}
+${logoTileCss({ background: '#fff', radius: 26, shadow: '0 8px 0 rgba(0,0,0,.35)' })}
+${tierCss({ band: ROW, line: 'rgba(255,255,255,.3)', font: `"${fontFamily}",${emojiFonts},sans-serif`, radius: 22 })}
 .logo-box{display:flex;flex-direction:column;align-items:center;gap:30px;width:100%}
 .logo-emoji{font-family:${emojiFonts},sans-serif;font-size:200px;line-height:1}
 .logo-name{font-size:110px;font-weight:800;letter-spacing:-.03em;white-space:nowrap;max-width:100%}

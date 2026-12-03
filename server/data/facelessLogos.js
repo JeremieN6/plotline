@@ -66,6 +66,8 @@ export const FACELESS_LOGOS = [
   ["planetscale","PlanetScale","#000000"],
   ["stripe","Stripe","#635BFF"],
   ["paypal","PayPal","#002991"],
+  ["lemonsqueezy","Lemon Squeezy","#FFC233"],
+  ["paddle","Paddle","#FDDD35"],
   ["shopify","Shopify","#7AB55C"],
   ["woocommerce","WooCommerce","#96588A"],
   ["wordpress","WordPress","#21759B"],

@@ -210,8 +210,11 @@
             <UiButton v-if="voiceMode !== 'own' && !plan" variant="secondary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
               {{ planLoading ? 'Claude écrit le plan…' : 'Préparer le plan à relire' }}
             </UiButton>
-            <UiButton v-if="voiceMode !== 'own' && !plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan">
+            <UiButton v-if="voiceMode !== 'own' && !plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan()">
               Écrire le plan moi-même
+            </UiButton>
+            <UiButton v-if="voiceMode !== 'own' && !plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan('tier')">
+              Trame « classement »
             </UiButton>
             <UiButton v-if="voiceMode !== 'own'" variant="ghost" size="sm" @click="adviceOpen = true">
               Avis de Claude
@@ -673,10 +676,10 @@ function adviceBody() {
 }
 
 // ---- Plan en cours : trame a ecrire soi-meme, et sauvegarde dans le navigateur (aucun appel a Claude).
-function startBlankPlan() {
+function startBlankPlan(kind = '') {
   planError.value = ''
   planRestoredAt.value = 0
-  plan.value = starterPlan()
+  plan.value = kind === 'tier' ? tierStarterPlan() : starterPlan()
 }
 
 function discardPlan() {

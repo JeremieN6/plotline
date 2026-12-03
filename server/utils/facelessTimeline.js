@@ -9,6 +9,7 @@
  */
 
 import { stripAudioTags } from './audioTags.js';
+import { flattenTiers, rebuildTiers } from './facelessTierList.js';
 
 export const FACELESS_DEFAULTS = {
   width: 1080,
@@ -192,6 +193,28 @@ export function resolveSlideshowCues(list, words = []) {
     });
 }
 
+/**
+ * Pur : instants d arrivee des logos d un classement (`tiers`), relatifs au debut de la voix de la scene, dans l ordre
+ * des rangees. Comme les elements d une liste : chaque mot declencheur est cherche APRES celui du logo precedent ; un
+ * repere introuvable place le logo entre ses voisins. SANS aucun mot, les logos se partagent la voix a parts egales.
+ */
+export function resolveTierCues(tiers, words = []) {
+  const flat = flattenTiers(tiers);
+  if (!flat.length) return tiers || [];
+  const last = words[words.length - 1];
+  const end = last ? Number(last.end ?? last.start) : 0;
+  const hasCue = (item) => (typeof item?.at === 'number' ? item.at > 0 : String(item?.at ?? '').trim() !== '');
+  const resolved = flat.some(({ item }) => hasCue(item))
+    ? resolveItemCues(flat.map(({ item }) => ({ ...item })), words)
+    : flat.map(({ item }, k) => ({ ...item, at: Number((((k + 0.3) * end) / flat.length).toFixed(3)) }));
+  // Les instants ne reculent jamais.
+  let previous = 0;
+  return rebuildTiers(tiers, flat.map((entry, k) => {
+    previous = Math.max(previous, resolved[k].at);
+    return { ...entry, item: { ...resolved[k], at: previous } };
+  }));
+}
+
 // Coeur commun : `segments[i]` = { voiceStart, voiceEnd, words (temps absolus) }.
 function placeScenes(spec, segments, voice, opts) {
   const scenes = spec.scenes;
@@ -207,6 +230,7 @@ function placeScenes(spec, segments, voice, opts) {
       words: absolute,
       items: resolveItemCues(scene.items, words),
       ...(scene.layout === 'slideshow' ? { images: resolveSlideshowCues(scene.images, words) } : {}),
+      ...(scene.layout === 'tier' && Array.isArray(scene.tiers) ? { tiers: resolveTierCues(scene.tiers, words) } : {}),
       beats: resolveList(scene.avatar?.beats, words),
       sfx: resolveList(scene.sfx, words),
     };
@@ -273,6 +297,8 @@ function finishTimeline(spec, placed, voice, opts) {
     scene.items = scene.items.map((it) => ({ ...it, at: it.at + offset }));
     // Defile : la premiere image reste visible des le debut visuel de la scene.
     if (scene.images) scene.images = scene.images.map((im, k) => ({ ...im, at: k === 0 ? 0 : im.at + offset }));
+    // Classement : chaque logo arrive a son mot dit (un repere a 0 reste au debut visuel de la scene).
+    if (scene.tiers) scene.tiers = scene.tiers.map((row) => ({ ...row, items: row.items.map((it) => ({ ...it, at: it.at > 0 ? it.at + offset : 0 })) }));
     scene.beats = scene.beats.map((b) => ({ ...b, at: b.at > 0 ? b.at + offset : 0 }));
     scene.sfx = scene.sfx.map((s) => ({ ...s, at: s.at > 0 ? s.at + offset : 0 }));
     scene.captionChunks = scene.captions

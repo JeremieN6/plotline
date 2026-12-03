@@ -6,6 +6,7 @@ import { CAHIER_CAPTION_TOP, cahierCss, cahierScene } from './facelessTemplateCa
 import { EDITEUR_CAPTION_TOP, editeurCss, editeurScene } from './facelessTemplateEditeur.js';
 import { BRUTAL_CAPTION_TOP, brutalBg, brutalCss, brutalScene } from './facelessTemplateBrutal.js';
 import { logoGridHtml } from './facelessLogoGrid.js';
+import { flattenTiers, tierListHtml } from './facelessTierList.js';
 import { computerGeometry, deviceCss, phoneGeometry, resolveScreen, wrapInDevice } from './facelessDevice.js';
 import { labelCardCss, labelCardHtml } from './facelessLabelCard.js';
 import { DASHBOARD_CAPTION_TOP, dashboardBg, dashboardCss, dashboardScene } from './facelessTemplateDashboard.js';
@@ -19,7 +20,9 @@ const ENGINE_CAPTION_BOTTOM = 1560;
 
 // Modeles visuels autres que "classic" : dessin des scenes, feuille de style, place des sous-titres.
 const ENGINES = {
-  fenetre: { scene: fenetreScene, css: fenetreCss, captionTop: FENETRE_CAPTION_TOP, capWrap: true },
+  // "tierList" : le modele dessine la mise en page "tier" (classement, voir facelessTierList.js) ; sans ce drapeau, le classement
+  // retombe sur des logos qui defilent. Pour l ajouter a un autre modele : poser le drapeau et appeler ctx.tierList.
+  fenetre: { scene: fenetreScene, css: fenetreCss, captionTop: FENETRE_CAPTION_TOP, capWrap: true, tierList: true },
   cahier: { scene: cahierScene, css: cahierCss, captionTop: CAHIER_CAPTION_TOP, capWrap: false },
   editeur: { scene: editeurScene, css: editeurCss, captionTop: EDITEUR_CAPTION_TOP, capWrap: true },
   // "bg" : le modele choisit lui-meme le fond de chaque scene (le mot geant est inverse).
@@ -28,7 +31,7 @@ const ENGINES = {
   journal: { scene: journalScene, css: journalCss, captionTop: JOURNAL_CAPTION_TOP, capWrap: false },
   // "logoStack" : le modele sait afficher des logos qui s ajoutent un a un (defile en mode « stack », voir facelessLogoGrid.js) ;
   // pour l ajouter a un autre modele : poser ce drapeau et appeler ctx.logoGrid dans sa mise en page photo (comme Dashboard).
-  dashboard: { scene: dashboardScene, css: dashboardCss, captionTop: DASHBOARD_CAPTION_TOP, capWrap: true, bg: dashboardBg, logoStack: true },
+  dashboard: { scene: dashboardScene, css: dashboardCss, captionTop: DASHBOARD_CAPTION_TOP, capWrap: true, bg: dashboardBg, logoStack: true, tierList: true },
   brutal: { scene: brutalScene, css: brutalCss, captionTop: BRUTAL_CAPTION_TOP, capWrap: true, bg: brutalBg },
 };
 
@@ -485,6 +488,8 @@ function buildRuntime(fontFamilies, extraLoads = []) {
   // Entrees des modeles autres que "classic" : duree propre, opacite et flou possibles.
   const EXTRA = {
     // Cadre d ecran du Dashboard : la fenetre suivante est deja la a la premiere image (jamais d ecran vide entre deux scenes).
+    // Classement : le logo part du centre du bac (decalage fromX / fromY de sa case), glisse vers elle et la depasse un peu avant de s y poser.
+    'tier-glide': { dur: 0.5, f: (p, since, el) => { const e = backC(p, 1.1); return { x: (+el.dataset.fromX || 0) * (1 - e), y: (+el.dataset.fromY || 0) * (1 - e), s: 0.7 + 0.3 * cubic(p), o: clamp(p * 5) }; } },
     'screen-swap': { dur: 0.25, f: (p) => { const e = cubic(p); return { y: 28 * (1 - e), s: 0.98 + 0.02 * e }; } },
     window: { dur: 0.45, f: (p) => { const e = backC(p, 1.2); return { y: 120 * (1 - e), s: 0.94 + 0.06 * e, o: clamp(p * 2.2) }; } },
     'blur-up': { dur: 0.28, f: (p) => { const e = cubic(p); return { y: 24 * (1 - e), o: clamp(p / 0.9), b: 14 * (1 - e) }; } },
@@ -542,7 +547,7 @@ function buildRuntime(fontFamilies, extraLoads = []) {
 
   function placeExtra(el, def, at, local, t, dur) {
     const since = local - at;
-    const v = def.f(clamp(since / def.dur), since);
+    const v = def.f(clamp(since / def.dur), since, el);
     let x = v.x || 0, y = v.y || 0, s = v.s == null ? 1 : v.s, r = v.r || 0, o = v.o == null ? 1 : v.o, b = v.b || 0;
     // Etirement vertical seul (drapeau qui se deplie depuis le bas).
     const clip = v.c ? 'inset(0 ' + (v.c * 100).toFixed(1) + '% 0 0)' : '';
@@ -883,7 +888,7 @@ function buildRuntime(fontFamilies, extraLoads = []) {
 export function slideshowAsPhoto(scene) {
   if (scene?.layout !== 'slideshow') return scene;
   const images = Array.isArray(scene.images) ? scene.images : [];
-  const base = { ...scene, layout: 'photo', image: images[0]?.id || '', __orig: scene };
+  const base = { ...scene, layout: 'photo', image: images[0]?.id || '', __orig: scene.__orig || scene };
   if (images.length < 2) return base;
   return { ...base, slideshow: { ids: images.map((image) => image.id), at: images.map((image) => Number(Number(image.at || 0).toFixed(3))), transition: scene.transition || 'fade' } };
 }
@@ -893,13 +898,22 @@ export function slideshowAsPhoto(scene) {
  * de l ecran, les autres images : la page attend qu elles soient chargees avant de capturer, donc aucune image vide.
  */
 /**
+ * Pur : un classement (layout « tier ») dans un modele qui ne le dessine pas est montre comme des logos : qui s ajoutent
+ * un a un (modele a grille de logos) ou qui defilent, chacun au mot dit qui le declenche. Les rangees ne sont pas dessinees.
+ */
+export function tiersAsSlideshow(scene, { stack = false } = {}) {
+  const images = flattenTiers(scene?.tiers).map(({ item }) => ({ id: item.image, at: item.at })).slice(0, stack ? 6 : 5);
+  return { ...scene, layout: 'slideshow', display: stack ? 'stack' : 'replace', images, transition: 'fade', imageSound: '', __orig: scene };
+}
+
+/**
  * Pur : un defile en mode « stack » (logos qui s'ajoutent) est dessine par la mise en page PHOTO du modele, avec le drapeau
  * `stack` et la liste des images ; la page ne change alors AUCUNE image (pas de `slideshow`). Une scene a moins de 2 images
  * reste une scene photo.
  */
 export function slideshowAsStack(scene) {
   const images = Array.isArray(scene?.images) ? scene.images : [];
-  const base = { ...scene, layout: 'photo', image: images[0]?.id || '', __orig: scene };
+  const base = { ...scene, layout: 'photo', image: images[0]?.id || '', __orig: scene.__orig || scene };
   return images.length < 2 ? base : { ...base, stack: true };
 }
 
@@ -939,6 +953,8 @@ export function buildFacelessHtml(timeline, options = {}) {
     illustrations: T.illustrations,
     illustrationUrl: (id) => `${FACELESS_ASSET_ORIGIN}/illustration/${encodeURIComponent(id)}.jpg`,
     // Grille de logos qui s ajoutent au fil de la voix : la zone et l habillage (.logo-tile) sont ceux du modele.
+    // Classement : le tableau (rangees, bac, logos qui glissent) ; la zone et l habillage sont ceux du modele.
+    tierList: (tiers, box, opts = {}) => tierListHtml(tiers, box, { fx, url: (id) => `${FACELESS_ASSET_ORIGIN}/illustration/${encodeURIComponent(id)}.jpg`, ...opts }),
     logoGrid: (images, box, opts = {}) => logoGridHtml(images, box, { fx, url: (id) => `${FACELESS_ASSET_ORIGIN}/illustration/${encodeURIComponent(id)}.jpg`, ...opts }),
     isLast: (scene) => (scene.__orig || scene) === timeline.scenes[timeline.scenes.length - 1],
     // Premiere scene de la VIDEO (`options.opening: false` : apercu d une scene qui n est pas la premiere).
@@ -963,7 +979,7 @@ export function buildFacelessHtml(timeline, options = {}) {
       // La carte est dessinee hors du modele : en Dashboard « ordinateur », elle prend la fenetre commune.
       return section(source, bgFor(source), labelCardHtml(source, { fx }), ownFrame ? 'computer' : device);
     }
-    const original = source;
+    const original = source.layout === 'tier' && !engine?.tierList ? tiersAsSlideshow(source, { stack: Boolean(engine?.logoStack) }) : source;
     const asStack = original.layout === 'slideshow' && original.display === 'stack' && engine?.logoStack;
     const scene = asStack ? slideshowAsStack(original) : slideshowAsPhoto(original);
     if (engine) return section(source, bgFor(scene), injectSlideshow(engine.scene(scene, ctx), scene));

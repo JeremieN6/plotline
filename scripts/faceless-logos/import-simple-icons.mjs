@@ -25,7 +25,7 @@ const SLUGS = `anthropic claude googlegemini googlecloud meta mistralai perplexi
 github gitlab bitbucket git vscodium jetbrains intellijidea pycharm webstorm xcode androidstudio docker kubernetes terraform ansible
 nodedotjs npm pnpm yarn bun deno python typescript javascript react vuedotjs nuxt nextdotjs svelte angular astro vite webpack tailwindcss bootstrap
 postgresql mysql mongodb redis sqlite supabase firebase neon prisma planetscale
-stripe paypal shopify woocommerce wordpress webflow wix squarespace ghost
+stripe paypal lemonsqueezy paddle shopify woocommerce wordpress webflow wix squarespace ghost
 notion obsidian linear jira confluence trello asana clickup airtable discord telegram whatsapp signal zoom googlemeet
 figma davinciresolve blender unity unrealengine
 instagram tiktok youtube x facebook pinterest reddit twitch snapchat threads bluesky mastodon medium substack

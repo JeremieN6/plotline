@@ -68,6 +68,7 @@ export function usedIllustrationIds(plan, illustrationEntries) {
   for (const scene of plan?.scenes || []) {
     if (scene?.image && (illustrationEntries[scene.image] || libraryEntryFor(scene.image))) used.add(scene.image);
     for (const entry of scene?.images || []) if (entry?.id && (illustrationEntries[entry.id] || libraryEntryFor(entry.id))) used.add(entry.id);
+    for (const row of scene?.tiers || []) for (const entry of row?.items || []) if (entry?.image && (illustrationEntries[entry.image] || libraryEntryFor(entry.image))) used.add(entry.image);
   }
   return [...used];
 }

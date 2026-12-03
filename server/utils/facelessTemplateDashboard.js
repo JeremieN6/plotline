@@ -9,6 +9,7 @@
  */
 
 import { logoRows, logoTileCss } from './facelessLogoGrid.js';
+import { tierCss, tierRowColors } from './facelessTierList.js';
 import { canOpen, joinOpeningWords, openingText } from './facelessOpening.js';
 import { esc, parseCountable, revealTimes, revealUnits, spokenAt } from './facelessTemplateFenetre.js';
 import { pace } from './facelessTemplateEditeur.js';
@@ -283,6 +284,14 @@ const LAYOUTS = {
     const inner = `${label(scene.title)}<img class="pimg" alt="" src="${ctx.illustrationUrl(scene.image)}">${scene.text ? `<div class="pcap">${esc(noMarks(scene.text))}</div>` : ''}`;
     return cardFx(ctx, { inner, y: 480, w: W });
   },
+  // Classement : une carte, des rangees numerotees, des logos qui glissent du bac vers leur rangee au mot qui les nomme.
+  tier(scene, ctx) {
+    const rows = scene.tiers || [];
+    const head = label(scene.title);
+    const box = { w: INNER_W, h: head ? 840 : 900 };
+    const board = ctx.tierList(rows, box, { colors: tierRowColors(rows.length, ctx.style.palette.accent), z: 4 });
+    return cardFx(ctx, { inner: head + board });
+  },
   // Nom d un outil ou d une marque : une carte avec son icone et son nom.
   logo(scene, ctx) {
     const inner = `<div class="logo-row"><span class="logo-emoji">${esc(scene.emoji || '✨')}</span><span class="giant wd" data-enter="giant-soft" data-at="0.2" data-rot="0" data-boil="0" data-fit-w="${INNER_W - 160}" style="font-size:150px">${esc(scene.word)}</span></div>`;
@@ -318,7 +327,7 @@ export const SCREEN_FRAME = { x: 70, w: 940, bar: 92, minScreen: 520 };
 export const SCREEN_SCALE = SCREEN_FRAME.w / 1080;
 export const FRAME_BOX = {
   hook: [380, 1440], title: [380, 1220], list: [380, 1340], word: [560, 1180], stat: [380, 1450],
-  avatar: [480, 1120], photo: [380, 1500], logo: [640, 1020],
+  avatar: [480, 1120], photo: [380, 1500], logo: [640, 1020], tier: [380, 1460],
   // Logos qui s ajoutent un a un (defile en mode « stack ») : fenetre assez haute pour 3 + 3 logos.
   stack: [440, 1340],
   // ... et sur une seule rangee (2 ou 3 logos).
@@ -501,6 +510,8 @@ body{background:${p.background};font-family:"${fontFamily}",${emojiFonts},sans-s
 .win.ph .shot{filter:none;object-fit:contain}
 .shot-cap{display:inline-block;background:#fff;border-radius:999px;padding:20px 44px;font-size:46px;font-weight:600;letter-spacing:-.02em;box-shadow:0 12px 34px rgba(15,23,42,.22)}
 ${logoTileCss({ background: '#fff', radius: 44, shadow: '0 12px 34px rgba(15,23,42,.18)' })}
+${tierCss({ band: '#f4f5f8', line: '#cbd5e1', radius: 26 })}
+.tier-row{border:2px solid var(--line)}.tier-board .logo-tile{border:2px solid var(--line);border-radius:26px;box-shadow:0 8px 20px rgba(15,23,42,.14)}
 #captions{position:absolute;left:70px;width:860px;top:190px;z-index:20;display:none;justify-content:center;white-space:nowrap}
 #captions .cap-in{display:inline-flex;align-items:center;gap:16px;background:#fff;border-radius:999px;padding:18px 44px;box-shadow:0 10px 30px rgba(15,23,42,.14)}
 #captions .cap-in::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--accent);flex:0 0 auto}

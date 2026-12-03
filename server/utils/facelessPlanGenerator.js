@@ -15,8 +15,9 @@ import { findCatalogEntry } from '../data/facelessAvatarCatalog.js';
 import { ILLUSTRATION_KINDS, MAX_ILLUSTRATION_PROMPT, MAX_NEW_PER_VIDEO } from '../data/facelessIllustrations.js';
 import { countSpokenTokens, stripEmphasis } from './facelessTimeline.js';
 import { AUDIO_TAGS, normalizeAudioTags, stripAudioTags } from './audioTags.js';
-import { hasImageMarkers, resolveImageMarkers } from './facelessMarkers.js';
-import { isLibraryLogoId } from './facelessLogoLibrary.js';
+import { findIllustrationByName, hasImageMarkers, hasTierMarkers, resolveImageMarkers, resolveTierMarkers } from './facelessMarkers.js';
+import { isLibraryLogoId, libraryLogoIdFor } from './facelessLogoLibrary.js';
+import { TIER_LABEL_MAX, TIER_MAX_LOGOS, TIER_MAX_PER_ROW, TIER_MAX_ROWS, sanitizeTiers } from './facelessTierList.js';
 import { TEXT_STYLE_PROMPT_LINES, stripDashPunctuation } from './textStyleRules.js';
 import { FACELESS_LAYOUTS, FACELESS_POSES, FACELESS_SFX, FACELESS_SLIDESHOW_TRANSITIONS, LOGO_STACK_MAX_IMAGES, SLIDESHOW_MAX_IMAGES } from '../data/facelessCatalog.js';
 import { FACELESS_SFX_PALETTES } from '../data/facelessSfxPalettes.js';
@@ -122,6 +123,15 @@ function illustrationPromptLines(illustrations, maxNew) {
   return lines;
 }
 
+/** Pur : consignes de la mise en page « tier » (classement). Jamais proposee sans classement fourni. */
+export function tierPromptLines() {
+  return [
+    'Mise en page "tier" (classement, tier list) : UNIQUEMENT si le brief ou le texte source DONNE un classement (quel outil, quelle marque ou quel element dans quel niveau). N invente JAMAIS un classement, un niveau, un chiffre ni une raison : sans classement fourni par le createur, n utilise pas cette mise en page. Au plus UNE scene "tier" par video.',
+    `  "tiers" : de 2 a ${TIER_MAX_ROWS} rangees [{ "label": le niveau, "items": [{ "image": ..., "at": ... }] }], la rangee de tete en premier. "label" : "1", "2", "3"... (1 = le mieux classe ; ${TIER_LABEL_MAX} caracteres max ; laisse vide pour la numerotation par defaut). "image" : l id EXACT d une illustration de la liste, ou le NOM de la marque (ex. "Stripe") si c est un outil connu dont le logo est dans la bibliotheque. "at" : un mot EXACT du "say" de la scene qui fait entrer ce logo (le nom de l outil quand il est dit). ${TIER_MAX_PER_ROW} logos par rangee et ${TIER_MAX_LOGOS} au total.`,
+    '  Le "say" de la scene annonce chaque logo par son nom, dans l ordre des rangees ("Un, Stripe : ..."), pour que le logo entre au bon moment.',
+  ];
+}
+
 /** Pur : consignes de ton pour la voix clonee (balises Eleven v3 dans le texte dit). */
 export function toneTagPromptLines() {
   return [
@@ -182,9 +192,10 @@ export function buildFacelessPlanSystemPrompt({ targetSeconds = 30, persona = nu
       ? '- "captions": true sur TOUTES les scenes (les sous-titres couvrent toute la video ; le texte a l ecran est un resume, pas ce que dit la voix).'
       : '- "captions": false partout (pas de sous-titres).',
     ...illustrationPromptLines(illustrations, maxNew),
+    ...tierPromptLines(),
     '',
     'Reponds uniquement avec un objet JSON brut, sans markdown ni commentaire. Forme exacte :',
-    '{"title": string, "caption": string (legende du post, 1 a 3 phrases), "hashtags": [string], "scenes": [{"say": string, "layout": string, "text"?: string, "title"?: string, "number"?: string, "word"?: string, "tab"?: string, "tabTone"?: string, "jp"?: string, "code"?: [string], "compare"?: [{"label": string, "value": string}], "series"?: [{"label": string, "value": string}], "image"?: string, "images"?: [{"id": string, "at": string}], "newImage"?: {"kind": string, "prompt": string}, "frame"?: string, "emoji"?: string, "items"?: [{"emoji": string, "text": string, "sub"?: string, "tone"?: string, "at": string}], "bg": string, "avatar": {...}, "sfx": [...], "captions": boolean}]}',
+    '{"title": string, "caption": string (legende du post, 1 a 3 phrases), "hashtags": [string], "scenes": [{"say": string, "layout": string, "text"?: string, "title"?: string, "number"?: string, "word"?: string, "tab"?: string, "tabTone"?: string, "jp"?: string, "code"?: [string], "compare"?: [{"label": string, "value": string}], "series"?: [{"label": string, "value": string}], "image"?: string, "images"?: [{"id": string, "at": string}], "tiers"?: [{"label": string, "items": [{"image": string, "at": string}]}], "newImage"?: {"kind": string, "prompt": string}, "frame"?: string, "emoji"?: string, "items"?: [{"emoji": string, "text": string, "sub"?: string, "tone"?: string, "at": string}], "bg": string, "avatar": {...}, "sfx": [...], "captions": boolean}]}',
   ].join('\n');
 }
 
@@ -276,11 +287,24 @@ function sanitizeAvatar(avatar, layout, packIds = []) {
 export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illustrationIds = [], newBudget = { left: 0 }, allowTags = false, illustrations = null, notices = null } = {}) {
   // Marqueurs [logo : Nom] du texte dit : retires de la voix, convertis en images du dossier de la persona
   // (seulement quand on connait ce dossier). Un nom introuvable est signale (`notices`), jamais ignore en silence.
+  // Marqueurs de classement [classe : Nom -> 1] : la scene devient un classement (rangees par niveau), meme principe.
+  let tierFromMarkers = false;
+  if (typeof raw?.say === 'string' && hasTierMarkers(raw.say)) {
+    const found = resolveTierMarkers(raw.say, illustrations || {});
+    if (Array.isArray(notices)) notices.push(...found.notices);
+    raw = { ...raw, say: found.say };
+    if (found.tiers.length) {
+      raw = { ...raw, layout: 'tier', tiers: found.tiers };
+      tierFromMarkers = true;
+    }
+  }
   if (illustrations && typeof raw?.say === 'string' && hasImageMarkers(raw.say)) {
     const found = resolveImageMarkers(raw.say, illustrations, { max: LOGO_STACK_MAX_IMAGES });
     if (Array.isArray(notices)) notices.push(...found.notices);
     raw = { ...raw, say: found.say };
-    if (found.images.length === 1) {
+    if (tierFromMarkers) {
+      // La scene est deja un classement : les marqueurs de logo sont seulement retires du texte dit.
+    } else if (found.images.length === 1) {
       raw = { ...raw, layout: 'photo', image: found.images[0].id, newImage: null, frame: '' };
     } else if (found.images.length > 1) {
       raw = { ...raw, layout: 'slideshow', display: 'stack', images: found.images, transition: '', imageSound: '' };
@@ -380,9 +404,33 @@ export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illu
     }
   }
 
+  // Classement : 2 a 5 rangees de logos (dossier de la persona ou bibliotheque), chacun declenche par un mot dit.
+  // « image » peut etre un id ou le NOM d une marque ; un nom introuvable est signale (`notices`), jamais ignore en silence.
+  if (layout === 'tier') {
+    const isId = (id) => illustrationIds.includes(id) || isLibraryLogoId(id);
+    const resolveRef = (ref) => {
+      const value = String(ref ?? '').trim();
+      if (!value) return '';
+      return isId(value) ? value : (findIllustrationByName(value, illustrations || {}) || libraryLogoIdFor(value));
+    };
+    const rows = (Array.isArray(raw?.tiers) ? raw.tiers : []).slice(0, TIER_MAX_ROWS).map((row) => ({
+      label: row?.label,
+      items: (Array.isArray(row?.items) ? row.items : []).map((entry) => {
+        const ref = entry?.image ?? entry?.id;
+        const image = resolveRef(ref);
+        if (!image && String(ref ?? '').trim() && Array.isArray(notices)) {
+          notices.push(`Logo « ${clip(ref, 40)} » introuvable pour le classement (ni dans le dossier de la persona, ni dans la bibliothèque de logos) : importe-le dans le dossier (type « Logo de marque »).`);
+        }
+        return { image, at: entry?.at };
+      }),
+    }));
+    scene.tiers = sanitizeTiers(rows, { validImage: isId, cue: sanitizeCue, text: (value, max) => clip(withoutEmoji(stripDashPunctuation(value)), max) });
+  }
+
   // Une mise en page sans son contenu obligatoire retombe sur "avatar".
   const incomplete = (layout === 'hook' && !scene.text)
     || (layout === 'slideshow' && (scene.images || []).length < 2)
+    || (layout === 'tier' && !(scene.tiers || []).length)
     || (layout === 'photo' && !scene.image && !scene.newImage)
     || (layout === 'title' && !scene.title)
     || ((layout === 'list' || layout === 'label') && scene.items.length < 2)
@@ -394,6 +442,7 @@ export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illu
     delete scene.image;
     delete scene.newImage;
     delete scene.images;
+    delete scene.tiers;
     delete scene.transition;
     delete scene.imageSound;
     delete scene.display;
@@ -518,7 +567,7 @@ export function planForEditing(plan) {
     caption: plan?.caption || '',
     hashtags: plan?.hashtags || [],
     scenes: (plan?.scenes || []).map((scene) => Object.fromEntries(
-      ['say', 'layout', 'text', 'title', 'number', 'word', 'tab', 'tabTone', 'jp', 'code', 'emoji', 'items', 'compare', 'series', 'image', 'images', 'display', 'transition', 'imageSound', 'frame', 'bg', 'avatar', 'sfx']
+      ['say', 'layout', 'text', 'title', 'number', 'word', 'tab', 'tabTone', 'jp', 'code', 'emoji', 'items', 'compare', 'series', 'image', 'images', 'tiers', 'display', 'transition', 'imageSound', 'frame', 'bg', 'avatar', 'sfx']
         .filter((key) => key === 'say' || key === 'layout' || key === 'avatar' || compact(scene[key]))
         .map((key) => [key, scene[key]]),
     )),
