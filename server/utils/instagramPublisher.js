@@ -30,9 +30,30 @@ export function resolvePublicMediaUrl(mediaUrl, baseUrl) {
   return `${normalizedBase}/api/media/${raw}`;
 }
 
-function isVideoFormat(format) {
+
+const VIDEO_EXTENSION = /\.(mp4|mov|webm)(\?|$)/i;
+
+/**
+ * Corps de la creation du container Instagram selon le format.
+ * STORY : media_type STORIES (jamais REELS : une story publiee comme un reel changerait
+ * d emplacement), image ou video selon le fichier, sans legende (Instagram n en affiche pas).
+ * REEL : media_type REELS. Autre : image simple avec legende.
+ */
+export function buildContainerPayload({ format, mediaUrl, caption, accessToken }) {
   const normalized = String(format || '').trim().toUpperCase();
-  return normalized === 'STORY' || normalized === 'REEL';
+  const isVideoFile = VIDEO_EXTENSION.test(String(mediaUrl || ''));
+
+  if (normalized === 'STORY') {
+    return isVideoFile
+      ? { media_type: 'STORIES', video_url: mediaUrl, access_token: accessToken }
+      : { media_type: 'STORIES', image_url: mediaUrl, access_token: accessToken };
+  }
+
+  if (normalized === 'REEL') {
+    return { media_type: 'REELS', video_url: mediaUrl, caption: caption || '', access_token: accessToken };
+  }
+
+  return { image_url: mediaUrl, caption: caption || '', access_token: accessToken };
 }
 
 /**
@@ -206,20 +227,13 @@ async function prepareContainer({ content, baseUrl, sleep }) {
   }
 
   const publicMediaUrl = resolvePublicMediaUrl(content.imageUrl, baseUrl);
-  const useVideoContainer = isVideoFormat(content.format);
-
-  const createPayload = useVideoContainer
-    ? {
-        media_type: 'REELS',
-        video_url: publicMediaUrl,
-        caption: content.caption || '',
-        access_token: instagramAccessToken,
-      }
-    : {
-        image_url: publicMediaUrl,
-        caption: content.caption || '',
-        access_token: instagramAccessToken,
-      };
+  const createPayload = buildContainerPayload({
+    format: content.format,
+    mediaUrl: publicMediaUrl,
+    caption: content.caption,
+    accessToken: instagramAccessToken,
+  });
+  const useVideoContainer = Boolean(createPayload.video_url);
 
   const createResponse = await graphFetch(`${GRAPH_API_BASE}/${instagramAccountId}/media`, {
     method: 'POST',

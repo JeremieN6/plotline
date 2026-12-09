@@ -33,12 +33,12 @@
         </div>
 
         <div class="mt-4">
-          <UiSwitch v-model="auto" label="Publier automatiquement à cette date" :disabled="!hasInstagram" />
+          <UiSwitch v-model="auto" label="Publier automatiquement à cette date" :disabled="!hasAutoNetwork" />
           <p class="mt-1 text-xs text-ui-ink-muted">{{ autoHint }}</p>
         </div>
 
-        <UiAlert v-if="auto && blockReason" class="mt-4" title="La publication automatique échouerait">
-          {{ blockReason }}
+        <UiAlert v-if="auto && activeBlockReason" class="mt-4" title="La publication automatique échouerait">
+          {{ activeBlockReason }}
           <template v-if="settingsHref" #action>
             <NuxtLink :to="settingsHref" class="inline-flex min-h-[44px] items-center text-sm font-semibold underline">Ouvrir les paramètres du profil</NuxtLink>
           </template>
@@ -47,7 +47,7 @@
 
         <div class="mt-6 flex flex-wrap justify-end gap-2">
           <UiButton :disabled="loading" @click="emit('cancel')">Annuler</UiButton>
-          <UiButton variant="primary" :loading="loading" :disabled="!date || (auto && Boolean(blockReason))" @click="confirm">Planifier</UiButton>
+          <UiButton variant="primary" :loading="loading" :disabled="!date || (auto && Boolean(activeBlockReason))" @click="confirm">Planifier</UiButton>
         </div>
       </div>
     </div>
@@ -70,6 +70,8 @@ const props = defineProps({
   blockReason: { type: String, default: '' },
   initialPlatforms: { type: Array, default: () => [] }, // reseaux deja choisis, sinon deduits de la plateforme d origine
   settingsHref: { type: String, default: '' },
+  format: { type: String, default: '' },
+  xConnected: { type: Boolean, default: true },
 })
 const emit = defineEmits(['confirm', 'cancel'])
 
@@ -79,13 +81,23 @@ const time = ref('')
 const problem = ref('')
 const auto = ref(false)
 const platforms = ref([])
+// Le planificateur ne publie tout seul que sur Instagram et X (X n'a pas de stories) : sans l'un d'eux, l'interrupteur est coupé.
+const isStory = computed(() => String(props.format || '').toUpperCase() === 'STORY')
 const hasInstagram = computed(() => platforms.value.includes('INSTAGRAM'))
-// Le planificateur ne publie tout seul que sur Instagram : sans Instagram, l interrupteur est coupe.
-watch(hasInstagram, (value) => { if (!value) auto.value = false })
+const hasAutoNetwork = computed(() => hasInstagram.value || (platforms.value.includes('X') && !isStory.value))
+watch(hasAutoNetwork, (value) => { if (!value) auto.value = false })
+const usesX = computed(() => platforms.value.includes('X') && !isStory.value)
+// Le blocage Instagram ne vaut que si Instagram est coché ; X a le sien (compte X non connecté).
+const activeBlockReason = computed(() => {
+  if (hasInstagram.value && props.blockReason) return props.blockReason
+  if (usesX.value && !props.xConnected) return 'Aucun compte X n’est connecté à ce profil : la publication automatique sur X échouerait à l’heure prévue. Connecte X dans les paramètres du profil.'
+  return ''
+})
 const autoHint = computed(() => {
-  if (!hasInstagram.value) return 'La publication automatique n’existe que pour Instagram pour l’instant : coche Instagram pour l’activer. Les autres réseaux restent un repère de calendrier.'
+  if (!hasAutoNetwork.value) return 'La publication automatique n’existe que pour Instagram et X (hors stories) : coche l’un des deux pour l’activer. Les autres réseaux restent un repère de calendrier.'
+  const targets = [hasInstagram.value ? 'Instagram' : '', platforms.value.includes('X') && !isStory.value ? 'X' : ''].filter(Boolean).join(' et ')
   return auto.value
-    ? 'À l’heure prévue, l’outil publie le contenu validé sur Instagram, avec le compte connecté à ce profil. Les autres réseaux cochés restent un repère.'
+    ? `À l’heure prévue, l’outil publie le contenu validé sur ${targets}, avec le compte connecté à ce profil. Les autres réseaux cochés restent un repère.`
     : 'Désactivé : rien n’est publié tout seul, la date sert de repère.'
 })
 const today = computed(() => toLocalDateTimeFields(new Date().toISOString()).date)
@@ -99,7 +111,7 @@ watch(() => props.open, (value) => {
   date.value = fields.date
   time.value = props.initial && new Date(props.initial).getTime() > Date.now() ? fields.time : '09:00'
   platforms.value = [...props.initialPlatforms]
-  auto.value = props.initialAuto && platforms.value.includes('INSTAGRAM')
+  auto.value = props.initialAuto && hasAutoNetwork.value
   problem.value = ''
 })
 

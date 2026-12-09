@@ -78,6 +78,8 @@ export default defineEventHandler(async (event) => {
         publishedAt: true,
         scheduledAt: true,
         autoPublish: true,
+        plannedPlatforms: true,
+        format: true,
         twitterPublishedAt: true,
       },
     });

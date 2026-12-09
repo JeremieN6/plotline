@@ -9,9 +9,10 @@ test('normalizePlannedPlatforms : liste blanche, majuscules, sans doublon', () =
   assert.equal(normalizePlannedPlatforms('INSTAGRAM'), undefined);
 });
 
-test('canAutoPublish : seulement si Instagram est choisi', () => {
+test('canAutoPublish : Instagram ou X (X hors stories)', () => {
   assert.equal(canAutoPublish(['TIKTOK', 'INSTAGRAM']), true);
-  assert.equal(canAutoPublish(['X', 'TIKTOK']), false);
+  assert.equal(canAutoPublish(['X', 'TIKTOK']), true);
+  assert.equal(canAutoPublish(['TIKTOK', 'YOUTUBE']), false);
   assert.equal(canAutoPublish([]), false);
   assert.equal(canAutoPublish(undefined), false);
 });

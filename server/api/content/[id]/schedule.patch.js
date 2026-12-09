@@ -37,10 +37,9 @@ export default defineEventHandler(async (event) => {
     // (reprogrammer depuis le calendrier ne doit pas l activer ni le couper).
     let autoPublish = typeof body?.autoPublish === 'boolean' ? body.autoPublish : undefined;
 
-    // Reseaux choisis (repere, sans verification). Absent = on ne change rien. Sans Instagram, pas de publication automatique :
-    // le planificateur ne sait publier que sur Instagram.
+    // Reseaux choisis (repere, sans verification). Absent = on ne change rien. Sans Instagram ni X (X hors stories), pas de
+    // publication automatique : le planificateur ne sait publier que sur ces deux reseaux.
     const plannedPlatforms = normalizePlannedPlatforms(body?.platforms);
-    if (plannedPlatforms && !canAutoPublish(plannedPlatforms)) autoPublish = false;
 
     const prisma = await getPrisma();
 
@@ -59,12 +58,14 @@ export default defineEventHandler(async (event) => {
           },
         },
       },
-      select: { id: true },
+      select: { id: true, format: true },
     });
 
     if (!owned) {
       return sendError(event, createError({ statusCode: 404, statusMessage: 'Contenu introuvable' }));
     }
+
+    if (plannedPlatforms && !canAutoPublish(plannedPlatforms, owned.format)) autoPublish = false;
 
     const updated = await prisma.generatedContent.update({
       where: { id },
@@ -73,7 +74,7 @@ export default defineEventHandler(async (event) => {
         ...(autoPublish === undefined ? {} : { autoPublish }),
         ...(plannedPlatforms ? { plannedPlatforms } : {}),
         // Le planificateur lit `platform` : un contenu destine a TikTok a l origine, planifie sur Instagram avec publication automatique, doit etre publie sur Instagram.
-        ...(autoPublish === true && plannedPlatforms && canAutoPublish(plannedPlatforms) ? { platform: 'INSTAGRAM' } : {}),
+        ...(autoPublish === true && plannedPlatforms && plannedPlatforms.includes('INSTAGRAM') ? { platform: 'INSTAGRAM' } : {}),
       },
       select: {
         id: true,

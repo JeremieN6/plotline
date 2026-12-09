@@ -14,6 +14,7 @@ import {
 } from './publicationLock.js';
 import { X_API_BASE, xError, xRequest } from './xApi.js';
 import { getXAccess } from './xConnection.js';
+import { instagramPlanned } from './plannedPlatforms.js';
 
 export const X_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const GIF_MAX_BYTES = 15 * 1024 * 1024;
@@ -133,7 +134,8 @@ export function describeXRefusal(error) {
  * planificateur (qui ne prend que les contenus valides) ne la ferait jamais.
  */
 export const keepsInstagramSchedule = (content) => content.status === 'VALIDATED'
-  && !content.publishedAt && content.autoPublish === true && Boolean(content.scheduledAt);
+  && !content.publishedAt && content.autoPublish === true && Boolean(content.scheduledAt)
+  && instagramPlanned(content);
 
 /** Le post est en ligne : l ecriture est retentee, le verrou reste tant qu elle echoue. */
 async function recordPosted(prisma, content, postId, sleep) {
@@ -161,14 +163,14 @@ async function recordPosted(prisma, content, postId, sleep) {
  * `text` est le texte exact montre et valide par l utilisateur ; il n est jamais coupe.
  */
 export async function publishContentToX({
-  prisma, content, text, env = process.env, fetchImpl, readMedia = readFacelessMedia, sleep = pause,
+  prisma, content, text, guard = {}, env = process.env, fetchImpl, readMedia = readFacelessMedia, sleep = pause,
 }) {
   const checked = checkXText(text);
   const hasMedia = Boolean(String(content.imageUrl || '').trim());
   if (checked.tooLong) throw xError(`Texte trop long pour X : ${checked.length} caractères sur ${X_TEXT_LIMIT}`, 'X_TEXT');
   if (!checked.text && !hasMedia) throw xError('Rien à publier : ni texte ni média', 'X_TEXT');
 
-  const lock = await acquirePublishLock(prisma, content.id, { network: X_NETWORK });
+  const lock = await acquirePublishLock(prisma, content.id, { network: X_NETWORK, guard });
   if (!lock) throw xError('Une publication de ce contenu est déjà en cours, ou il n’est plus publiable', 'PUBLICATION_IN_PROGRESS');
 
   let access;

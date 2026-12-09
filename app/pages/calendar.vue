@@ -296,9 +296,9 @@
         </div>
 
         <div>
-          <UiSwitch v-model="pickAuto" label="Publier automatiquement à ces dates" :disabled="!pickPlatforms.includes('INSTAGRAM')" />
+          <UiSwitch v-model="pickAuto" label="Publier automatiquement à ces dates" :disabled="!pickPlatforms.some((id) => id === 'INSTAGRAM' || id === 'X')" />
           <p class="mt-1 text-xs text-ui-ink-muted">
-            {{ !pickPlatforms.includes('INSTAGRAM') ? 'La publication automatique n’existe que pour Instagram pour l’instant : coche Instagram pour l’activer.' : pickAuto ? 'À chaque date, l’outil publie le contenu sur Instagram, avec le compte connecté au profil. Les autres réseaux cochés restent un repère.' : 'Désactivé : les contenus sont placés au calendrier, rien n’est publié tout seul.' }}
+            {{ !pickPlatforms.some((id) => id === 'INSTAGRAM' || id === 'X') ? 'La publication automatique n’existe que pour Instagram et X : coche l’un des deux pour l’activer.' : pickAuto ? 'À chaque date, l’outil publie le contenu sur Instagram et/ou X selon ton choix, avec les comptes connectés au profil (une story ne part jamais sur X). Les autres réseaux cochés restent un repère.' : 'Désactivé : les contenus sont placés au calendrier, rien n’est publié tout seul.' }}
           </p>
         </div>
 
@@ -582,7 +582,7 @@ const pickTime = ref('09:00')
 const pickAuto = ref(false)
 const pickPlatforms = ref(['INSTAGRAM'])
 const plannedLabel = (entry) => formatPlatforms(plannedPlatformsOf(entry))
-watch(pickPlatforms, (list) => { if (!list.includes('INSTAGRAM')) pickAuto.value = false })
+watch(pickPlatforms, (list) => { if (!list.some((id) => id === 'INSTAGRAM' || id === 'X')) pickAuto.value = false })
 const pickedIds = ref([])
 const pickError = ref('')
 const scheduling = ref(false)

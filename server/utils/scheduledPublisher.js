@@ -1,4 +1,6 @@
 import { publishContentToInstagram } from './instagramPublisher.js';
+import { pendingAutoNetworks } from './plannedPlatforms.js';
+import { publishContentToX } from './xPublisher.js';
 
 /**
  * Publication des contenus arrives a leur date planifiee.
@@ -23,7 +25,13 @@ const attemptsByContentId = new Map();
 
 const CONTENT_SELECT = {
   id: true,
+  influencerId: true,
   caption: true,
+  plannedPlatforms: true,
+  twitterPublishedAt: true,
+  autoPublish: true,
+  status: true,
+  publishedAt: true,
   imageUrl: true,
   format: true,
   platform: true,
@@ -156,6 +164,75 @@ async function publishOne(prisma, content, baseUrl) {
   }
 }
 
+// Echecs X qui meritent une nouvelle tentative (reseau, limite, indisponibilite) ; les autres sont definitifs.
+const X_RETRYABLE_CODES = new Set(['X_NETWORK', 'X_UNAVAILABLE', 'X_RATE_LIMIT', 'X_MEDIA_TIMEOUT']);
+
+/**
+ * Publication sur X a l heure prevue. Le texte est la legende du contenu, jamais coupe : trop longue
+ * pour X, le contenu passe en echec visible. Ne leve jamais.
+ */
+async function publishXOne(prisma, content) {
+  const key = `x:${content.id}`;
+  try {
+    await publishContentToX({ prisma, content, text: content.caption || '', guard: STILL_DUE });
+    attemptsByContentId.delete(key);
+    return { id: content.id, network: 'x', outcome: 'published' };
+  } catch (error) {
+    if (error?.code === 'PUBLICATION_IN_PROGRESS') return null;
+    const reason = describePublishFailure(error);
+    if (HANDLED_CODES.has(String(error?.code || ''))) {
+      attemptsByContentId.delete(key);
+      return { id: content.id, network: 'x', outcome: 'uncertain', reason };
+    }
+    const attempts = (attemptsByContentId.get(key) || 0) + 1;
+    attemptsByContentId.set(key, attempts);
+    const giveUp = !X_RETRYABLE_CODES.has(String(error?.code || '')) || attempts >= MAX_ATTEMPTS_PER_CONTENT;
+    if (giveUp) attemptsByContentId.delete(key);
+    return { id: content.id, network: 'x', outcome: giveUp ? 'failed' : 'retry', reason: `Publication X impossible : ${reason}` };
+  }
+}
+
+/** Echec definitif de X sur un contenu que plus aucun reseau automatique n attend : il rejoint le bandeau « publication ratee ». */
+async function failContentAfterX(prisma, content, reason) {
+  const result = await prisma.generatedContent.updateMany({
+    where: { id: content.id, ...STILL_DUE, twitterPublishedAt: null },
+    data: { status: 'FAILED', errorMessage: reason },
+  });
+  return result.count > 0;
+}
+
+/**
+ * Un contenu arrive a echeance : X d abord (s il est prevu), puis Instagram. X d abord, car apres
+ * Instagram le contenu passe en « Publie » et ne serait plus pris. Les deux reseaux sont independants.
+ */
+async function publishDue(prisma, content, baseUrl) {
+  const plan = pendingAutoNetworks(content);
+  const out = [];
+
+  let xFailure = null;
+  if (plan.x) {
+    const result = await publishXOne(prisma, content);
+    if (result) {
+      out.push(result);
+      if (result.outcome === 'failed' || result.outcome === 'retry') xFailure = result;
+    }
+  }
+
+  if (plan.legacy || plan.instagram) {
+    const result = await publishOne(prisma, content, baseUrl);
+    if (result) out.push({ ...result, network: 'instagram' });
+    if (xFailure?.outcome === 'failed' && result?.outcome === 'published') {
+      await prisma.generatedContent.updateMany({ where: { id: content.id }, data: { errorMessage: xFailure.reason } }).catch(() => {});
+    }
+  } else if (xFailure?.outcome === 'failed') {
+    await failContentAfterX(prisma, content, xFailure.reason);
+  } else if (xFailure?.outcome === 'retry') {
+    await prisma.generatedContent.updateMany({ where: { id: content.id }, data: { errorMessage: xFailure.reason } }).catch(() => {});
+  }
+
+  return out;
+}
+
 /**
  * Un seul passage. Ne leve jamais: l appelant est une boucle de fond ou un cron,
  * qui ne doivent pas s arreter parce qu une publication a echoue.
@@ -167,8 +244,7 @@ export async function runScheduledPublications({ prisma, baseUrl, now = new Date
     const dueContents = await findDuePublications(prisma, now);
 
     for (const content of dueContents) {
-      const result = await publishOne(prisma, content, baseUrl);
-      if (result) results.push(result);
+      results.push(...await publishDue(prisma, content, baseUrl));
     }
   } catch (error) {
     return {
