@@ -16,10 +16,10 @@ import {
 const apiError = (status, message) => Object.assign(new Error(message || `HTTP ${status}`), { status });
 const noParts = (finishReason) => Object.assign(new Error(`Gemini returned no parts. finishReason=${finishReason}`), { name: 'GeminiNoPartsError', finishReason });
 
-test('modeles : defauts Nano Banana 3 puis 3 Pro ; variables d environnement ; valeur invalide = defaut', () => {
-  assert.deepEqual(resolveFaceRefModels({}), { primary: 'gemini-nano-banana-3', fallback: 'gemini-3-pro-image-preview' });
-  assert.equal(FACE_REF_DEFAULT_MODEL, 'gemini-nano-banana-3');
-  assert.equal(FACE_REF_DEFAULT_FALLBACK_MODEL, 'gemini-3-pro-image-preview');
+test('modeles : defauts 3 Pro puis Nano Banana 3 ; variables d environnement ; valeur invalide = defaut', () => {
+  assert.deepEqual(resolveFaceRefModels({}), { primary: 'gemini-3-pro-image-preview', fallback: 'gemini-nano-banana-3' });
+  assert.equal(FACE_REF_DEFAULT_MODEL, 'gemini-3-pro-image-preview');
+  assert.equal(FACE_REF_DEFAULT_FALLBACK_MODEL, 'gemini-nano-banana-3');
   assert.deepEqual(
     resolveFaceRefModels({ FACE_REF_MODEL: ' gemini-3-pro-image-preview ', FACE_REF_FALLBACK_MODEL: 'gemini-3.1-flash-image' }),
     { primary: 'gemini-3-pro-image-preview', fallback: 'gemini-3.1-flash-image' },

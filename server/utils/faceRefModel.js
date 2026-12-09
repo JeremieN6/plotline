@@ -2,8 +2,8 @@
 // Tout est pur et injectable pour etre teste sans appel payant. Ne concerne aucun autre chemin d image
 // (Studio, fiches d assets, pack d avatars, worker).
 
-export const FACE_REF_DEFAULT_MODEL = 'gemini-nano-banana-3';
-export const FACE_REF_DEFAULT_FALLBACK_MODEL = 'gemini-3-pro-image-preview';
+export const FACE_REF_DEFAULT_MODEL = 'gemini-3-pro-image-preview';
+export const FACE_REF_DEFAULT_FALLBACK_MODEL = 'gemini-nano-banana-3';
 export const FACE_REF_IMAGE_SIZE = '1K';
 
 const MODEL_ID = /^[a-z0-9][a-z0-9._-]{2,80}$/i;
