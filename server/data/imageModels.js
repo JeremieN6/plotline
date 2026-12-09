@@ -28,7 +28,19 @@ export const IMAGE_MODELS = [
     costUsd: 0.039,
     note: 'Le moins cher, mais fond pas toujours uni (detourage rate) et refus frequents : deconseille',
   },
+  {
+    // FICHES VISAGE seulement (2026-12-09, test A/B : identite aussi bien tenue que 3 Pro pour ~3 fois moins cher).
+    // Absent du menu du pack d avatars (`faceRefOnly`) : non essaye pour le detourage sur fond vert.
+    id: 'gemini-nano-banana-3',
+    label: 'Nano Banana 3',
+    costUsd: 0.034,
+    faceRefOnly: true,
+    note: 'Tarif annonce 0,034 $ par image 1K, payant seulement. Consomme 1 300 a 2 000 jetons de reflexion par image (3 Pro : ~200) : cout reel a confirmer dans la console Google',
+  },
 ];
+
+/** Modeles proposables pour le pack d avatars (sans ceux reserves aux fiches visage). */
+const PACK_MODELS = IMAGE_MODELS.filter((model) => !model.faceRefOnly);
 
 /** Modele historique : celui de tout le reste du produit (Studio, illustrations...). */
 export const LEGACY_IMAGE_MODEL = 'gemini-3-pro-image-preview';
@@ -42,8 +54,9 @@ export function findImageModel(id) {
 
 /** Pur : modele a utiliser = celui demande s il est connu, sinon la variable d environnement, sinon le defaut. */
 export function resolvePackModel(requested, envValue = process.env.FACELESS_AVATAR_MODEL) {
-  return findImageModel(String(requested || '').trim())?.id
-    || findImageModel(String(envValue || '').trim())?.id
+  const inPack = (id) => PACK_MODELS.find((model) => model.id === id)?.id;
+  return inPack(String(requested || '').trim())
+    || inPack(String(envValue || '').trim())
     || DEFAULT_PACK_MODEL;
 }
 
@@ -54,5 +67,5 @@ export function imageCostUsd(modelId) {
 
 /** Pur : liste pour l interface (tarif par modele + tarif d une image du modele par defaut). */
 export function describeImageModels() {
-  return IMAGE_MODELS.map(({ id, label, costUsd, note }) => ({ id, label, costUsd, note }));
+  return PACK_MODELS.map(({ id, label, costUsd, note }) => ({ id, label, costUsd, note }));
 }

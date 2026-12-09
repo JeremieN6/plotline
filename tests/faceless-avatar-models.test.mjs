@@ -29,7 +29,14 @@ import {
 test('modeles d image : defaut Flash 3.1, le modele historique reste connu', () => {
   assert.equal(DEFAULT_PACK_MODEL, 'gemini-3.1-flash-image');
   assert.ok(findImageModel(LEGACY_IMAGE_MODEL));
-  assert.equal(IMAGE_MODELS.length, 3);
+  assert.equal(IMAGE_MODELS.length, 4);
+  // Nano Banana 3 est reserve aux fiches visage : ni dans le menu du pack, ni accepte comme modele du pack.
+  assert.ok(findImageModel('gemini-nano-banana-3'));
+  assert.equal(describeImageModels().length, 3);
+  assert.equal(describeImageModels().some((model) => model.id === 'gemini-nano-banana-3'), false);
+  assert.equal(resolvePackModel('gemini-nano-banana-3', ''), DEFAULT_PACK_MODEL);
+  assert.equal(resolvePackModel('', 'gemini-nano-banana-3'), DEFAULT_PACK_MODEL);
+  assert.equal(imageCostUsd('gemini-nano-banana-3'), 0.034);
   assert.equal(describeImageModels().every((model) => model.id && model.label && model.costUsd > 0 && model.note), true);
 });
 

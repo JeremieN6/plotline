@@ -56,9 +56,9 @@ function sanitizeFallbackPrompt(customPrompt) {
   return sentences.join(' ').trim() || 'Generate the reference sheet from this source image.';
 }
 
-async function generateFaceRefImage(genai, customPrompt, sourceImageBase64, Modality) {
+async function generateFaceRefImage(genai, customPrompt, sourceImageBase64, Modality, model, faceRefModule) {
   return genai.models.generateContent({
-    model: 'gemini-3-pro-image-preview',
+    model,
     contents: [
       {
         role: 'user',
@@ -74,16 +74,19 @@ async function generateFaceRefImage(genai, customPrompt, sourceImageBase64, Moda
       },
     ],
     config: {
-      systemInstruction: customPrompt,
+      // Les consignes (pas de texte, pas de vetement ajoute) sont ajoutees ICI, apres le nettoyage du retry.
+      systemInstruction: faceRefModule.withFaceRefRules(customPrompt),
       responseModalities: [Modality.TEXT, Modality.IMAGE],
+      imageConfig: { imageSize: faceRefModule.FACE_REF_IMAGE_SIZE },
     },
   })
 }
 
-async function generateFaceRefImageWithFallback(genai, customPrompt, sourceImageBase64, Modality) {
+// Un modele : l appel, puis (refus de securite / image absente) UNE nouvelle tentative au prompt nettoye, comme avant.
+async function generateWithModel(genai, customPrompt, sourceImageBase64, Modality, model, faceRefModule) {
   try {
-    const response = await generateFaceRefImage(genai, customPrompt, sourceImageBase64, Modality)
-    return extractInlineDataFromResponse(response)
+    const response = await generateFaceRefImage(genai, customPrompt, sourceImageBase64, Modality, model, faceRefModule)
+    return { inlineData: extractInlineDataFromResponse(response), usage: response?.usageMetadata || null }
   } catch (error) {
     if (error?.name !== 'GeminiNoPartsError' || !isRetryableNoPartsFinishReason(error.finishReason)) {
       throw error
@@ -91,12 +94,31 @@ async function generateFaceRefImageWithFallback(genai, customPrompt, sourceImage
 
     console.warn('[generate:face-ref] Gemini returned no parts, retrying with a sanitized prompt.', {
       finishReason: error.finishReason || 'unknown',
+      model,
     })
 
     const fallbackPrompt = sanitizeFallbackPrompt(customPrompt)
-    const retryResponse = await generateFaceRefImage(genai, fallbackPrompt, sourceImageBase64, Modality)
-    return extractInlineDataFromResponse(retryResponse)
+    const retryResponse = await generateFaceRefImage(genai, fallbackPrompt, sourceImageBase64, Modality, model, faceRefModule)
+    return { inlineData: extractInlineDataFromResponse(retryResponse), usage: retryResponse?.usageMetadata || null }
   }
+}
+
+// Modele principal (FACE_REF_MODEL), un seul secours (FACE_REF_FALLBACK_MODEL) : decision dans faceRefModel.js.
+async function generateFaceRefImageWithFallback(genai, customPrompt, sourceImageBase64, Modality, faceRefModule) {
+  const { primary, fallback } = faceRefModule.resolveFaceRefModels()
+  const { result, model, fellBack } = await faceRefModule.runWithFaceRefFallback({
+    primary,
+    fallback,
+    warn: (message) => console.warn(message),
+    generate: (modelId) => generateWithModel(genai, customPrompt, sourceImageBase64, Modality, modelId, faceRefModule),
+  })
+  // Consommation reelle (jetons de reflexion compris) pour recouper avec la console Google : jamais le contenu.
+  console.info('[generate:face-ref] modele', model, fellBack ? '(secours)' : '', {
+    inputTokens: result.usage?.promptTokenCount,
+    outputTokens: result.usage?.candidatesTokenCount,
+    thinkingTokens: result.usage?.thoughtsTokenCount,
+  })
+  return { inlineData: result.inlineData, model }
 }
 
 module.exports = defineEventHandler(async (event) => {
@@ -127,7 +149,9 @@ module.exports = defineEventHandler(async (event) => {
     const { GoogleGenAI, Modality } = await import('@google/genai');
     const genai = new GoogleGenAI({ apiKey: geminiKey });
 
-    const inlineData = await generateFaceRefImageWithFallback(genai, customPrompt, sourceImageBase64, Modality)
+    // Import dynamique : ce fichier reste en `module.exports` (voir tasks/lessons.md).
+    const faceRefModule = await import('../../utils/faceRefModel.js');
+    const { inlineData, model: usedModel } = await generateFaceRefImageWithFallback(genai, customPrompt, sourceImageBase64, Modality, faceRefModule)
     const imageBase64 = String(inlineData?.data || '').trim();
 
     if (!imageBase64) {
@@ -175,6 +199,7 @@ module.exports = defineEventHandler(async (event) => {
       tempImagePath,
       imageBase64,
       galleryId,
+      model: usedModel,
     };
   } catch (err) {
     // Un refus volontaire (401...) garde son code au lieu d etre aplati en 500.
