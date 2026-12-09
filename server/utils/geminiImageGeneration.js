@@ -1,7 +1,7 @@
 import { GoogleGenAI, Modality } from '@google/genai';
+import { resolveGeneralImageModel } from './generalImageModel.js';
 
-// Modele par defaut de toute generation d image du produit ; seul le pack d avatars en choisit un autre (options.model).
-const DEFAULT_IMAGE_MODEL = 'gemini-3-pro-image-preview';
+// Modele par defaut de toute generation d image du produit (voir generalImageModel.js) ; le pack d avatars en choisit un autre (options.model).
 
 // Ces classes ne sont pas exportees volontairement: Nitro auto-importe tout ce qui est
 // exporte depuis server/utils/, et l'auto-import injecte alors un import en haut de ce
@@ -127,7 +127,7 @@ function extractInlineDataFromResponse(imageResponse) {
   return imagePart.inlineData ?? imagePart.inline_data;
 }
 
-async function generateImageFromGemini(prompt, extraParts = [], model = DEFAULT_IMAGE_MODEL) {
+async function generateImageFromGemini(prompt, extraParts = [], model = resolveGeneralImageModel()) {
   const geminiKey = process.env.GEMINI_API_KEY;
   if (!geminiKey || geminiKey.trim() === '...' || geminiKey.trim() === '') {
     throw new Error('GEMINI_API_KEY non configuree dans .env');
@@ -151,7 +151,7 @@ async function generateImageFromGemini(prompt, extraParts = [], model = DEFAULT_
 }
 
 export async function generateImageFromGeminiWithSafetyFallback(prompt, extraParts = [], options = {}) {
-  const model = String(options?.model || '').trim() || DEFAULT_IMAGE_MODEL;
+  const model = String(options?.model || '').trim() || resolveGeneralImageModel();
   try {
     return await generateImageFromGemini(prompt, extraParts, model);
   } catch (error) {

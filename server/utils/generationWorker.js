@@ -11,6 +11,7 @@ import { checkMinDuration, extractBestFrame } from './frameExtractor.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { readImageSourceBuffer, resolveFaceRefAbsolutePath } from './faceRefReader.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
+import { resolveGeneralImageModel } from './generalImageModel.js';
 import { imageToJson } from './imageToJson.js';
 import { loadLibraryReferenceParts } from './libraryReferenceLoader.js';
 import { MAX_REFERENCE_IMAGES, buildReferenceLegend, normalizeLibraryAssetIds } from './libraryReferences.js';
@@ -895,7 +896,7 @@ export async function processGenerationJob(jobData, options = {}) {
         caption,
         errorMessage: null,
       },
-      { generationModel: 'gemini-3-pro-image-preview' },
+      { generationModel: resolveGeneralImageModel() },
     );
 
     await updateProgress(100);

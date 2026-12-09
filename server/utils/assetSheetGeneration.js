@@ -4,6 +4,7 @@ import {
   getRolePromptLabel,
   normalizeAssetType,
 } from './referenceAssets.js';
+import { resolveGeneralImageModel } from './generalImageModel.js';
 
 const GEMINI_TIMEOUT_MS = 300000;
 
@@ -106,7 +107,7 @@ export async function generateAssetSheet({ type, images }) {
 
   const run = (systemInstruction) =>
     genai.models.generateContent({
-      model: 'gemini-3-pro-image-preview',
+      model: resolveGeneralImageModel(),
       contents: [{ role: 'user', parts }],
       config: { systemInstruction, responseModalities: [Modality.TEXT, Modality.IMAGE] },
     });
