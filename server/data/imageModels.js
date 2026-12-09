@@ -35,7 +35,7 @@ export const IMAGE_MODELS = [
     label: 'Nano Banana 3',
     costUsd: 0.034,
     faceRefOnly: true,
-    note: 'Tarif annonce 0,034 $ par image 1K, payant seulement. Consomme 1 300 a 2 000 jetons de reflexion par image (3 Pro : ~200) : cout reel a confirmer dans la console Google',
+    note: 'Tarif annonce 0,034 $ par image 1K (payant seulement), plus les jetons de reflexion (1 300 a 2 000, factures 7,5 $ le million) : cout reel calcule ~0,048 $ par image',
   },
 ];
 
