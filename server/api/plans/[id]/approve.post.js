@@ -408,6 +408,8 @@ export default defineEventHandler(async (event) => {
       data: { status: 'APPROVED' },
     });
 
+    (await import('../../../utils/schedulerGate.js')).noteScheduleChange();
+
     const runtimeConfig = useRuntimeConfig(event);
 
     // En serie: dix generations lancees d un coup satureraient les fournisseurs.

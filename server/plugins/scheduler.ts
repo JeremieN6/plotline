@@ -27,6 +27,12 @@ export default defineNitroPlugin(() => {
     // Un passage peut durer plus longtemps que l intervalle (container video):
     // sans ce garde, deux passages se chevaucheraient sur le meme contenu.
     if (running) return;
+
+    // Portillon en memoire : aucune requete Neon (donc aucun reveil de la base)
+    // tant qu aucune echeance n est atteinte et qu aucun rafraichissement n est du.
+    const { schedulerGate } = await import('../utils/schedulerGate.js');
+    if (!schedulerGate.shouldQuery(Date.now())) return;
+
     running = true;
 
     try {
@@ -64,6 +70,15 @@ export default defineNitroPlugin(() => {
           console.error(`[scheduler] Contenu ${result.id} — ${result.outcome}: ${result.reason}`);
         }
       }
+
+      // Prochaine echeance connue, pour que les prochains ticks restent sans requete.
+      try {
+        const { findNextDuePublication } = await import('../utils/scheduledPublisher.js');
+        schedulerGate.recordPass(Date.now(), await findNextDuePublication(prisma));
+      } catch (nextError) {
+        // Echec de lecture : on laisse le portillon tel quel, un nouveau passage aura lieu au prochain tick.
+        console.error('[scheduler] Lecture de la prochaine echeance impossible:', nextError?.message || nextError);
+      }
     } catch (error) {
       console.error('[scheduler] Erreur inattendue:', error);
     } finally {
@@ -81,5 +96,5 @@ export default defineNitroPlugin(() => {
   const firstTick = setTimeout(tick, 60_000);
   firstTick.unref?.();
 
-  console.log('[scheduler] Publicateur planifie actif (verification toutes les 10 minutes)');
+  console.log('[scheduler] Publicateur planifie actif (tick toutes les 10 minutes, la base n est lue qu aux echeances, aux changements de planification et toutes les 2 h)');
 });

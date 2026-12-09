@@ -93,6 +93,16 @@ export async function findDuePublications(prisma, now = new Date()) {
   });
 }
 
+/** Date de la prochaine publication automatique en attente (ou null). Une seule lecture. */
+export async function findNextDuePublication(prisma) {
+  const next = await prisma.generatedContent.findFirst({
+    where: { status: 'VALIDATED', publishedAt: null, autoPublish: true, scheduledAt: { not: null } },
+    orderBy: { scheduledAt: 'asc' },
+    select: { scheduledAt: true },
+  });
+  return next?.scheduledAt || null;
+}
+
 /**
  * Conditions qui doivent encore etre vraies au moment de publier (le contenu a pu
  * etre deprogramme ou retire depuis la lecture).

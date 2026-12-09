@@ -84,6 +84,8 @@ export default defineEventHandler(async (event) => {
       },
     });
 
+    (await import('../../../utils/schedulerGate.js')).noteScheduleChange();
+
     return {
       success: true,
       content: updated,

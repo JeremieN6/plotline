@@ -49,6 +49,9 @@ export default defineEventHandler(async (event) => {
       },
     });
 
+    // Un contenu planifie avec publication automatique devient publiable : le planificateur doit relire.
+    (await import('../../../utils/schedulerGate.js')).noteScheduleChange();
+
     return {
       success: true,
       id: updated.id,
