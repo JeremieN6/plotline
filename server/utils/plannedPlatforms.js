@@ -9,11 +9,8 @@ export function normalizePlannedPlatforms(value) {
 }
 
 /** La publication automatique n a de sens que si Instagram ou X fait partie des reseaux choisis. */
-export function canAutoPublish(platforms, format) {
-  if (!Array.isArray(platforms)) return false;
-  // X n a pas de stories : pour une story, seul Instagram compte.
-  const isStory = String(format || '').trim().toUpperCase() === 'STORY';
-  return platforms.includes('INSTAGRAM') || (platforms.includes('X') && !isStory);
+export function canAutoPublish(platforms) {
+  return Array.isArray(platforms) && (platforms.includes('INSTAGRAM') || platforms.includes('X'));
 }
 
 /** Instagram attend-il encore ce contenu ? Sans choix enregistre (contenu ancien), oui : c etait le seul reseau automatique. */
@@ -25,13 +22,12 @@ export function instagramPlanned(content) {
 /**
  * Reseaux que le planificateur doit encore publier pour ce contenu.
  * - Sans choix enregistre : Instagram seulement (comportement d origine).
- * - X ne publie jamais une story (X n en a pas).
+ * - Sur X, une story part comme un post normal (video ou image + legende).
  */
 export function pendingAutoNetworks(content) {
   const planned = normalizePlannedPlatforms(content?.plannedPlatforms);
   if (!planned || planned.length === 0) return { x: false, instagram: !content?.publishedAt, legacy: true };
-  const isStory = String(content?.format || '').trim().toUpperCase() === 'STORY';
-  const x = planned.includes('X') && !isStory && !content.twitterPublishedAt;
+  const x = planned.includes('X') && !content.twitterPublishedAt;
   const instagram = planned.includes('INSTAGRAM') && !content.publishedAt;
   return { x, instagram, legacy: false };
 }

@@ -3,12 +3,10 @@ import assert from 'node:assert/strict';
 import { canAutoPublish, instagramPlanned, pendingAutoNetworks } from '../server/utils/plannedPlatforms.js';
 import { keepsInstagramSchedule } from '../server/utils/xPublisher.js';
 
-test('la publication automatique vaut pour Instagram ou X, X jamais pour une story', () => {
-  assert.equal(canAutoPublish(['INSTAGRAM'], 'FEED'), true);
-  assert.equal(canAutoPublish(['X'], 'FEED'), true);
-  assert.equal(canAutoPublish(['X'], 'STORY'), false);
-  assert.equal(canAutoPublish(['X', 'INSTAGRAM'], 'STORY'), true);
-  assert.equal(canAutoPublish(['TIKTOK'], 'FEED'), false);
+test('la publication automatique vaut pour Instagram ou X', () => {
+  assert.equal(canAutoPublish(['INSTAGRAM']), true);
+  assert.equal(canAutoPublish(['X']), true);
+  assert.equal(canAutoPublish(['TIKTOK']), false);
 });
 
 test('reseaux a publier : sans choix enregistre, Instagram seulement (comportement d origine)', () => {
@@ -19,7 +17,7 @@ test('reseaux a publier : X et Instagram, minus ce qui est deja en ligne', () =>
   const base = { plannedPlatforms: ['X', 'INSTAGRAM'], format: 'FEED' };
   assert.deepEqual(pendingAutoNetworks(base), { x: true, instagram: true, legacy: false });
   assert.deepEqual(pendingAutoNetworks({ ...base, twitterPublishedAt: new Date() }), { x: false, instagram: true, legacy: false });
-  assert.deepEqual(pendingAutoNetworks({ ...base, format: 'STORY' }), { x: false, instagram: true, legacy: false });
+  assert.deepEqual(pendingAutoNetworks({ ...base, format: 'STORY' }), { x: true, instagram: true, legacy: false });
   assert.deepEqual(pendingAutoNetworks({ plannedPlatforms: ['X'], format: 'FEED' }), { x: true, instagram: false, legacy: false });
 });
 

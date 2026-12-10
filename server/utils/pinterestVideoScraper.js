@@ -348,6 +348,32 @@ function getVideoUrlType(value) {
 }
 
 /**
+ * Melange les videos trouvees (pur) : sans cela, le meme mot-cle donnait TOUJOURS le premier clip de la page.
+ * Les adresses d une meme video (listes, variantes, pistes) restent groupees, la liste maitresse en tete.
+ */
+export function shuffleVideoCandidates(urls, random = Math.random) {
+  const groups = new Map();
+  for (const url of urls) {
+    const key = /[0-9a-f]{32}/i.exec(String(url))?.[0]?.toLowerCase() || String(url);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(url);
+  }
+
+  const rank = (url) => {
+    if (/\.mp4(\?|$)/i.test(url)) return 0;
+    if (/\.m3u8(\?|$)/i.test(url)) return /_\d+w\.m3u8/i.test(url) ? 2 : 1;
+    return 3;
+  };
+
+  const list = Array.from(groups.values(), (group) => [...group].sort((a, b) => rank(a) - rank(b)));
+  for (let i = list.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list.flat();
+}
+
+/**
  * @param {string} query
  * @param {{ preferHighQuality?: boolean }} [options] `preferHighQuality` : variante la plus definie du flux
  *   (jusqu a 15 s) au lieu de la premiere de la liste. Utilise par les stories ; les REEL gardent l ancien choix.
@@ -416,7 +442,7 @@ export async function scrapePinterestVideo(query, { preferHighQuality = false } 
       return Array.from(urls);
     });
 
-    for (const candidateUrl of searchPageCandidates.map(normalizeVideoUrl).filter(Boolean).slice(0, 10)) {
+    for (const candidateUrl of shuffleVideoCandidates(searchPageCandidates.map(normalizeVideoUrl).filter(Boolean))) {
       try {
         const videoType = getVideoUrlType(candidateUrl);
         if (videoType === 'mp4') {
@@ -462,7 +488,7 @@ export async function scrapePinterestVideo(query, { preferHighQuality = false } 
       return Array.from(new Set(videoLike.length ? videoLike : allPins));
     });
 
-    for (const href of hrefs.map(normalizeHref).filter(Boolean).slice(0, 12)) {
+    for (const href of shuffleVideoCandidates(hrefs.map(normalizeHref).filter(Boolean).slice(0, 12))) {
       const pinUrl = `https://www.pinterest.com${href}`;
 
       try {

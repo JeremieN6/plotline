@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     // (reprogrammer depuis le calendrier ne doit pas l activer ni le couper).
     let autoPublish = typeof body?.autoPublish === 'boolean' ? body.autoPublish : undefined;
 
-    // Reseaux choisis (repere, sans verification). Absent = on ne change rien. Sans Instagram ni X (X hors stories), pas de
+    // Reseaux choisis (repere, sans verification). Absent = on ne change rien. Sans Instagram ni X, pas de
     // publication automatique : le planificateur ne sait publier que sur ces deux reseaux.
     const plannedPlatforms = normalizePlannedPlatforms(body?.platforms);
 
@@ -58,14 +58,14 @@ export default defineEventHandler(async (event) => {
           },
         },
       },
-      select: { id: true, format: true },
+      select: { id: true },
     });
 
     if (!owned) {
       return sendError(event, createError({ statusCode: 404, statusMessage: 'Contenu introuvable' }));
     }
 
-    if (plannedPlatforms && !canAutoPublish(plannedPlatforms, owned.format)) autoPublish = false;
+    if (plannedPlatforms && !canAutoPublish(plannedPlatforms)) autoPublish = false;
 
     const updated = await prisma.generatedContent.update({
       where: { id },

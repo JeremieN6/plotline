@@ -70,7 +70,6 @@ const props = defineProps({
   blockReason: { type: String, default: '' },
   initialPlatforms: { type: Array, default: () => [] }, // reseaux deja choisis, sinon deduits de la plateforme d origine
   settingsHref: { type: String, default: '' },
-  format: { type: String, default: '' },
   xConnected: { type: Boolean, default: true },
 })
 const emit = defineEmits(['confirm', 'cancel'])
@@ -81,12 +80,11 @@ const time = ref('')
 const problem = ref('')
 const auto = ref(false)
 const platforms = ref([])
-// Le planificateur ne publie tout seul que sur Instagram et X (X n'a pas de stories) : sans l'un d'eux, l'interrupteur est coupé.
-const isStory = computed(() => String(props.format || '').toUpperCase() === 'STORY')
+// Le planificateur ne publie tout seul que sur Instagram et X : sans l'un d'eux, l'interrupteur est coupé.
 const hasInstagram = computed(() => platforms.value.includes('INSTAGRAM'))
-const hasAutoNetwork = computed(() => hasInstagram.value || (platforms.value.includes('X') && !isStory.value))
+const hasAutoNetwork = computed(() => hasInstagram.value || platforms.value.includes('X'))
 watch(hasAutoNetwork, (value) => { if (!value) auto.value = false })
-const usesX = computed(() => platforms.value.includes('X') && !isStory.value)
+const usesX = computed(() => platforms.value.includes('X'))
 // Le blocage Instagram ne vaut que si Instagram est coché ; X a le sien (compte X non connecté).
 const activeBlockReason = computed(() => {
   if (hasInstagram.value && props.blockReason) return props.blockReason
@@ -94,8 +92,8 @@ const activeBlockReason = computed(() => {
   return ''
 })
 const autoHint = computed(() => {
-  if (!hasAutoNetwork.value) return 'La publication automatique n’existe que pour Instagram et X (hors stories) : coche l’un des deux pour l’activer. Les autres réseaux restent un repère de calendrier.'
-  const targets = [hasInstagram.value ? 'Instagram' : '', platforms.value.includes('X') && !isStory.value ? 'X' : ''].filter(Boolean).join(' et ')
+  if (!hasAutoNetwork.value) return 'La publication automatique n’existe que pour Instagram et X : coche l’un des deux pour l’activer. Les autres réseaux restent un repère de calendrier.'
+  const targets = [hasInstagram.value ? 'Instagram' : '', usesX.value ? 'X' : ''].filter(Boolean).join(' et ')
   return auto.value
     ? `À l’heure prévue, l’outil publie le contenu validé sur ${targets}, avec le compte connecté à ce profil. Les autres réseaux cochés restent un repère.`
     : 'Désactivé : rien n’est publié tout seul, la date sert de repère.'

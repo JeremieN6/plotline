@@ -298,7 +298,7 @@
         <div>
           <UiSwitch v-model="pickAuto" label="Publier automatiquement à ces dates" :disabled="!pickPlatforms.some((id) => id === 'INSTAGRAM' || id === 'X')" />
           <p class="mt-1 text-xs text-ui-ink-muted">
-            {{ !pickPlatforms.some((id) => id === 'INSTAGRAM' || id === 'X') ? 'La publication automatique n’existe que pour Instagram et X : coche l’un des deux pour l’activer.' : pickAuto ? 'À chaque date, l’outil publie le contenu sur Instagram et/ou X selon ton choix, avec les comptes connectés au profil (une story ne part jamais sur X). Les autres réseaux cochés restent un repère.' : 'Désactivé : les contenus sont placés au calendrier, rien n’est publié tout seul.' }}
+            {{ !pickPlatforms.some((id) => id === 'INSTAGRAM' || id === 'X') ? 'La publication automatique n’existe que pour Instagram et X : coche l’un des deux pour l’activer.' : pickAuto ? 'À chaque date, l’outil publie le contenu sur Instagram et/ou X selon ton choix, avec les comptes connectés au profil. Les autres réseaux cochés restent un repère.' : 'Désactivé : les contenus sont placés au calendrier, rien n’est publié tout seul.' }}
           </p>
         </div>
 

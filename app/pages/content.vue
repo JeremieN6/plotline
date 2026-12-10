@@ -167,7 +167,6 @@
       :initial-auto="scheduleDialog.item?.scheduledAt ? scheduleDialog.item.autoPublish === true : Boolean(selectedInfluencer?.autoPublish)"
       :error="scheduleDialog.error"
       :block-reason="scheduleBlockReason"
-      :format="scheduleDialog.item?.format || ''"
       :x-connected="Boolean(selectedInfluencer?.twitterConnected)"
       :initial-platforms="scheduleDialog.item ? plannedPlatformsOf(scheduleDialog.item) : []"
       :settings-href="selectedInfluencer ? `/profiles/${selectedInfluencer.id}/edit` : ''"
