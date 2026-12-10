@@ -109,9 +109,10 @@ async function graphFetch(url, options) {
   }
 }
 
-async function waitForContainerReady({ instagramAccountId, containerId, accessToken, sleep }) {
+async function waitForContainerReady({ containerId, accessToken, sleep }) {
   for (let attempt = 0; attempt <= CONTAINER_POLL_DELAYS_MS.length; attempt += 1) {
-    const containerStatus = await graphFetch(`${GRAPH_API_BASE}/${instagramAccountId}/${containerId}`, {
+    // Un container se lit par son seul identifiant : /{compte}/{container} est refuse (« Unknown path components »).
+    const containerStatus = await graphFetch(`${GRAPH_API_BASE}/${containerId}`, {
       method: 'GET',
       query: {
         fields: 'status_code',
@@ -250,7 +251,6 @@ async function prepareContainer({ content, baseUrl, sleep }) {
 
   if (useVideoContainer) {
     await waitForContainerReady({
-      instagramAccountId,
       containerId: creationId,
       accessToken: instagramAccessToken,
       sleep,

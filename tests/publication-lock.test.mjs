@@ -71,6 +71,8 @@ function fakeGraph({ publish = () => ({ id: 'post' }), status = () => 'FINISHED'
   globalThis.$fetch = async (url) => {
     if (url.endsWith('/media_publish')) { calls.publish += 1; return publish(); }
     if (url.endsWith('/media')) { calls.create += 1; return { id: 'container' }; }
+    // Le vrai Graph refuse /{compte}/{container} : le container se lit par son seul identifiant.
+    assert.ok(url.endsWith('/v21.0/container'), `adresse de statut refusee par Instagram : ${url}`);
     calls.status += 1;
     return { status_code: status(calls.status) };
   };

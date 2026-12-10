@@ -427,6 +427,8 @@ Le produit permet de configurer un ou plusieurs personas (identite visuelle, voi
 
 - 2026-12-10 (Pinterest : meme clip a chaque fois ; aucune migration, aucun cout) : le scraper prenait toujours la premiere video lisible de la page de resultats. `shuffleVideoCandidates` (`pinterestVideoScraper.js`) tire maintenant au hasard parmi les videos trouvees (adresses d une meme video gardees ensemble) ; vaut pour stories et Reels. Verifie en reel : 4 essais sur « video cozy room aesthetic » = 4 clips differents. 769 tests. Constat du meme jour : une story planifiee avec X seul ne part pas (regle « X jamais pour une story », interrupteur grise) ; l utilisateur l a vecu comme une panne : REGLE SUPPRIMEE le jour meme a sa demande, une story avec X coche part sur X comme un post normal (video ou image + legende).
 
+- 2026-12-10 (Instagram : AUCUNE video ne pouvait etre publiee ; aucune migration, aucun cout) : premier essai reel programme d une story sur X + Instagram. X publie ; Instagram refuse « Unknown path components » : `waitForContainerReady` lisait le container sur `/{compte}/{container}` au lieu de `/{container}`. Seules les videos passent par cette attente (les photos marchaient), donc Reels et stories etaient casses depuis toujours ; le faux Graph des tests acceptait n importe quelle adresse, il verifie maintenant l adresse. Publication video Instagram PAS encore verifiee en reel apres correction.
+
 ## Lecons Apprises
 > Voir tasks/lessons.md pour le detail des corrections et patterns a eviter.
 
