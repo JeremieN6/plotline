@@ -570,3 +570,18 @@ test('fusion : les champs issus du profil ne sont jamais écrasés, la saisie ma
   assert.equal(merged.blocks.editorial.mainNiche.origin, 'user');
   assert.equal(merged.blocks.identity.firstName.value, 'Zoé');
 });
+
+test('generatePersonality : la piste d un bloc est une contrainte forte, absente sans piste, bornée à 800 caractères', async () => {
+  const existing = { kind: 'PERSONA', blocks: { identity: { firstName: { value: 'Maude', origin: 'generated' } } } };
+  const voice = JSON.parse(fullResponse('PERSONA')).voice;
+
+  const withHint = fakeClient(JSON.stringify({ voice }));
+  await generatePersonality({ kind: 'PERSONA', existing, onlyBlocks: ['voice'], blockHint: `ton sec ${'x'.repeat(900)}` }, { client: withHint, rng: createSeededRng(5) });
+  const match = withHint.calls[0].system.match(/Piste de l admin[^:]*: (.*)/);
+  assert.ok(match, 'piste présente dans le prompt');
+  assert.equal(match[1].length, 800);
+
+  const without = fakeClient(JSON.stringify({ voice }));
+  await generatePersonality({ kind: 'PERSONA', existing, onlyBlocks: ['voice'] }, { client: without, rng: createSeededRng(5) });
+  assert.doesNotMatch(without.calls[0].system, /Piste de l admin/);
+});

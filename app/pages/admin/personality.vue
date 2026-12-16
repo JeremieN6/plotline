@@ -181,6 +181,7 @@
                   <p v-else class="mt-1 text-sm text-ui-ink-2">{{ summaryOf(block) || 'Rien de renseigné pour l\'instant.' }}</p>
                 </div>
                 <div class="flex shrink-0 gap-2">
+                  <UiButton variant="ghost" size="sm" :disabled="isBusy || blockState[block.key] === 'error'" @click="toggleAssist(block.key)">✦ Claude</UiButton>
                   <UiButton variant="secondary" size="sm" :disabled="isBusy || blockState[block.key] === 'error'" @click="openBlock(block.key)">Ouvrir</UiButton>
                 </div>
               </div>
@@ -204,6 +205,69 @@
               <UiButton variant="secondary" size="sm" :disabled="isBusy" :loading="blockState[activeBlock.key] === 'running'" @click="regenerateBlock(activeBlock.key)">
                 Régénérer
               </UiButton>
+              <UiButton variant="ghost" size="sm" :disabled="isBusy || assist.loading" @click="toggleAssist(activeBlock.key)">
+                <template #icon>
+                  <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5 11.7 8.3 17.5 10l-5.8 1.7L10 17.5l-1.7-5.8L2.5 10l5.8-1.7L10 2.5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+                </template>
+                Demander à Claude
+              </UiButton>
+            </div>
+
+            <!-- Piste libre pour CE bloc : Claude propose, rien n'est appliqué sans validation. -->
+            <div v-if="assist.open && assist.blockKey === activeBlock.key" class="mt-4 grid gap-3 rounded-ui-card bg-ui-subtle p-4">
+              <UiField label="Ta piste pour ce bloc" for-id="pg-assist-hint" hint="Même vague : une idée, un ton, un détail. Claude l'intègre et complète le reste.">
+                <UiTextarea
+                  id="pg-assist-hint"
+                  v-model="assist.hint"
+                  :rows="3"
+                  :maxlength="800"
+                  :disabled="assist.loading"
+                  placeholder="Ex : plutôt rurale, un passé de mécano, ton sec…"
+                />
+              </UiField>
+              <UiSwitch v-model="assist.onlyEmpty" label="Remplir seulement les champs vides" :disabled="assist.loading" />
+              <p class="text-xs text-ui-ink-muted">
+                Tes champs saisis, verrouillés et ceux du profil ne sont jamais modifiés. Un appel Claude (quelques centimes).
+              </p>
+              <div class="flex flex-wrap gap-2">
+                <UiButton variant="primary" size="sm" :loading="assist.loading" :disabled="!assist.hint.trim() || isBusy" @click="askClaude(activeBlock.key)">
+                  Proposer
+                </UiButton>
+                <UiButton variant="ghost" size="sm" :disabled="assist.loading" @click="closeAssist">Fermer</UiButton>
+              </div>
+            </div>
+
+            <UiAlert v-if="assist.error && assist.blockKey === activeBlock.key" class="mt-4" title="Claude n'a pas pu proposer">
+              {{ assist.error }}
+            </UiAlert>
+
+            <!-- Revue champ par champ de la proposition -->
+            <div v-if="assist.proposal && assist.proposal.blockKey === activeBlock.key" class="mt-4 grid gap-3 rounded-ui-card border border-ui-line p-4">
+              <p class="text-sm font-semibold text-ui-ink">
+                Proposition de Claude · {{ assist.proposal.items.length }} {{ assist.proposal.items.length > 1 ? 'champs' : 'champ' }}
+              </p>
+              <p v-if="!assist.proposal.items.length" class="text-sm text-ui-ink-2">
+                Claude n'a rien changé : tout est déjà renseigné, verrouillé ou imposé par le profil.
+              </p>
+              <div v-for="item in assist.proposal.items" :key="item.fieldKey" class="grid gap-2 rounded-ui-ctl bg-ui-subtle p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <p class="text-sm font-semibold text-ui-ink">{{ item.label }}</p>
+                  <UiSegmented
+                    :model-value="item.decision"
+                    :options="decisionOptions"
+                    :label="`Décision pour ${item.label}`"
+                    @update:model-value="item.decision = $event"
+                  />
+                </div>
+                <p v-if="item.oldText" class="text-sm text-ui-ink-muted line-through decoration-ui-line-input">{{ item.oldText }}</p>
+                <p class="text-sm text-ui-ink" :class="item.decision === 'refuse' ? 'opacity-50' : ''">{{ item.newText }}</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <UiButton variant="dark" size="sm" :disabled="!assist.proposal.items.length" @click="applyProposal">
+                  Appliquer la sélection ({{ keptItems.length }})
+                </UiButton>
+                <UiButton variant="secondary" size="sm" @click="assist.proposal = null">Tout refuser</UiButton>
+              </div>
             </div>
           </div>
 
@@ -400,6 +464,14 @@ const chain = reactive({ running: false, paused: false, pauseRequested: false, c
 const groupErrors = reactive({})
 const pending = ref([])
 const revealed = ref([])
+
+// Aide de Claude pour UN bloc : piste libre -> proposition relue champ par champ.
+const decisionOptions = [
+  { value: 'keep', label: 'Garder' },
+  { value: 'refuse', label: 'Refuser' },
+]
+const assist = reactive({ open: false, blockKey: '', hint: '', onlyEmpty: false, loading: false, error: '', proposal: null })
+const keptItems = computed(() => (assist.proposal?.items || []).filter((item) => item.decision === 'keep'))
 
 const isBusy = computed(() => chain.running || Object.values(blockState).includes('running'))
 const eccentricityHint = computed(() => eccentricityHints[eccentricity.value] || '')
@@ -784,6 +856,79 @@ async function regenerateBlock(blockKey) {
   }
 }
 
+const valueText = (value) => (Array.isArray(value) ? value.join(', ') : value === undefined || value === null ? '' : String(value))
+
+function toggleAssist(blockKey) {
+  if (assist.open && assist.blockKey === blockKey && mode.value === 'block') {
+    closeAssist()
+    return
+  }
+  if (assist.blockKey !== blockKey) {
+    assist.hint = ''
+    assist.proposal = null
+  }
+  assist.blockKey = blockKey
+  assist.open = true
+  assist.error = ''
+  if (mode.value !== 'block' || activeKey.value !== blockKey) openBlock(blockKey)
+}
+
+function closeAssist() {
+  assist.open = false
+  assist.error = ''
+}
+
+/** Demande une proposition pour un bloc. Rien n'est applique : on compare avec l'existant. */
+async function askClaude(blockKey) {
+  const hint = assist.hint.trim()
+  if (!hint) return
+  assist.loading = true
+  assist.error = ''
+  assist.proposal = null
+  try {
+    const result = await $fetch('/api/admin/personality/regenerate-block', {
+      method: 'POST',
+      body: requestBody({ blockKey, blockHint: hint, onlyEmpty: assist.onlyEmpty }),
+    })
+    recordUsage(result.usage)
+    const block = blocks.value.find((item) => item.key === blockKey)
+    const items = []
+    for (const field of block?.fields || []) {
+      if (isReadOnly(blockKey, field.key) || isLocked(blockKey, field.key)) continue
+      const current = entryOf(blockKey, field.key)
+      if (current?.origin === 'user') continue
+      const proposed = result.personality?.blocks?.[blockKey]?.[field.key]
+      if (!proposed || proposed.origin !== 'generated') continue
+      const newText = valueText(proposed.value)
+      const oldText = valueText(current?.value)
+      if (!newText || newText === oldText) continue
+      items.push({ fieldKey: field.key, label: field.label, oldText, newText, entry: proposed, decision: 'keep' })
+    }
+    assist.proposal = { blockKey, items }
+  } catch (error) {
+    recordUsage(usageOfError(error))
+    assist.error = errorText(error, 'La proposition a échoué.')
+  } finally {
+    assist.loading = false
+  }
+}
+
+/** Applique seulement les champs gardes ; le bloc repasse « a relire ». */
+function applyProposal() {
+  const proposal = assist.proposal
+  if (!proposal) return
+  const kept = proposal.items.filter((item) => item.decision === 'keep')
+  if (kept.length) {
+    const target = ensurePersonality()
+    const fields = { ...(target.blocks[proposal.blockKey] || {}) }
+    for (const item of kept) fields[item.fieldKey] = { ...item.entry }
+    personality.value = { ...target, blocks: { ...target.blocks, [proposal.blockKey]: fields } }
+    validated.value = validated.value.filter((key) => key !== proposal.blockKey)
+  }
+  assist.proposal = null
+  assist.open = false
+}
+
 function resetAll() {
   personality.value = null
   readOnly.value = []
@@ -799,6 +944,10 @@ function resetAll() {
   for (const key of Object.keys(groupErrors)) delete groupErrors[key]
   mode.value = 'overview'
   briefOpen.value = true
+  assist.open = false
+  assist.proposal = null
+  assist.error = ''
+  assist.hint = ''
 }
 
 async function onKindChange(value) {
