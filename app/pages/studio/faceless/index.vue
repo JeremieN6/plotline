@@ -210,15 +210,19 @@
             <UiButton v-if="voiceMode !== 'own' && !plan" variant="secondary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
               {{ planLoading ? 'Claude écrit le plan…' : 'Préparer le plan à relire' }}
             </UiButton>
-            <UiButton v-if="voiceMode !== 'own' && !plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan()">
-              Écrire le plan moi-même
-            </UiButton>
-            <UiButton v-if="voiceMode !== 'own' && !plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan('tier')">
-              Trame « classement »
-            </UiButton>
-            <UiButton v-if="voiceMode !== 'own'" variant="ghost" size="sm" @click="adviceOpen = true">
-              Avis de Claude
-            </UiButton>
+            <UiMenu
+              v-if="voiceMode !== 'own'"
+              :items="otherActions"
+              label="Autres actions"
+              align="left"
+              trigger-class="inline-flex h-11 items-center gap-2 rounded-ui-ctl border border-ui-line-input bg-ui-surface px-4 text-sm font-semibold text-ui-ink hover:bg-ui-subtle"
+              @select="onOtherAction"
+            >
+              <template #trigger>
+                Autres actions
+                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </template>
+            </UiMenu>
             <p class="text-xs text-ui-ink-muted">
               {{ voiceMode === 'own' ? 'Environ 2 à 4 minutes (transcription, nettoyage, montage).' : 'Environ 1 à 3 minutes.' }}
               Tu peux quitter la page : la vidéo arrive dans Mes créations.
@@ -665,6 +669,17 @@ function commonBody() {
 }
 
 const adviceOpen = ref(false)
+const otherActions = computed(() => [
+  { key: 'blank', label: 'Écrire le plan moi-même', hint: 'plan vide', disabled: Boolean(plan.value) || polling.value || planLoading.value },
+  { key: 'tier', label: 'Trame « classement »', hint: 'tier list', disabled: Boolean(plan.value) || polling.value || planLoading.value },
+  { separator: true, key: 'sep' },
+  { key: 'advice', label: 'Avis de Claude', hint: 'panneau' },
+])
+function onOtherAction(item) {
+  if (item.key === 'blank') startBlankPlan()
+  else if (item.key === 'tier') startBlankPlan('tier')
+  else if (item.key === 'advice') adviceOpen.value = true
+}
 function applyAdvice(instructionText) {
   adviceOpen.value = false
   revisePlan(instructionText)
