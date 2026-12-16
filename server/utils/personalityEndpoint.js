@@ -196,11 +196,12 @@ export async function handlePersonalityGeneration(event, { blockOnly = false } =
     existing: body.personality,
     provided: mergeProvided(body.provided, fromColumns),
     freeText: body.freeText,
+    blockHint: blockOnly ? body.blockHint : undefined,
     eccentricity: body.eccentricity,
     platforms: body.platforms,
     language: body.language,
     onlyBlocks,
-    onlyEmpty: !blockOnly && body.onlyEmpty === true,
+    onlyEmpty: body.onlyEmpty === true,
     profileConstraints: buildProfileConstraints(profile),
     seedOverride: body.seedOverride,
   });

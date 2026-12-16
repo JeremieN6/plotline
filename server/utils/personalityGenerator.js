@@ -34,6 +34,7 @@ import {
 
 const REQUEST_TIMEOUT_MS = 90000;
 const MAX_FREE_TEXT = 1500;
+const MAX_BLOCK_HINT = 800;
 const ALL_PLATFORMS = Object.keys(PLATFORM_BIO_FIELDS);
 
 const ECCENTRICITY_GUIDES = {
@@ -114,6 +115,7 @@ export function buildPersonalitySystemPrompt({
   eccentricity,
   language,
   freeText,
+  blockHint = '',
   ageRange = '',
 }) {
   const lines = [
@@ -137,6 +139,14 @@ export function buildPersonalitySystemPrompt({
 
   if (freeText) {
     lines.push('', `Description libre de l admin (contrainte forte) : ${freeText}`);
+  }
+
+  if (blockHint) {
+    lines.push(
+      '',
+      `Piste de l admin pour les champs à produire (contrainte FORTE, elle prime sur les graines tirées) : ${blockHint}`,
+      'La piste peut être vague : intègre-la franchement dans les champs concernés, puis complète le reste de façon cohérente avec elle et avec les champs déjà écrits.',
+    );
   }
 
   if (fixed.length) {
@@ -245,6 +255,7 @@ export async function generatePersonality(input = {}, deps = {}) {
   const eccentricity = normalizeEccentricity(input.eccentricity);
   const language = String(input.language || 'fr').trim().slice(0, 40) || 'fr';
   const freeText = String(input.freeText || '').trim().slice(0, MAX_FREE_TEXT);
+  const blockHint = String(input.blockHint || '').trim().slice(0, MAX_BLOCK_HINT);
   const onlyBlocks = Array.isArray(input.onlyBlocks) ? input.onlyBlocks.map(String) : null;
 
   const known = new Set(getKindBlocks(kind).map((block) => block.key));
@@ -326,6 +337,7 @@ export async function generatePersonality(input = {}, deps = {}) {
     eccentricity,
     language,
     freeText,
+    blockHint,
     ageRange,
   });
 
