@@ -139,7 +139,7 @@
 
             <template v-else-if="galleryOpen && !galleryLoading">
               <p v-if="!gallerySheets.length" class="mt-3 text-sm text-ui-ink-muted">
-                Aucune fiche conservée pour l’instant. Celles que tu génères sont ajoutées automatiquement dans
+                Aucune fiche conservée pour cette persona. Celles que tu génères sont ajoutées automatiquement dans
                 <NuxtLink to="/library/fiches" class="font-semibold text-ui-accent hover:underline">Bibliothèque › Fiches générées</NuxtLink>.
               </p>
               <ul v-else class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -147,7 +147,7 @@
                   <img :src="sheet.imageUrl" :alt="`Fiche du ${formatSheetDate(sheet.createdAt)}`" class="aspect-[3/4] w-full bg-ui-subtle object-cover" loading="lazy" />
                   <div class="space-y-2 p-3">
                     <p class="text-xs text-ui-ink-muted">
-                      <span class="font-semibold text-ui-ink">{{ sheet.profileId === id ? 'Cette persona' : (sheet.profileName || 'Sans persona') }}</span>
+                      <span class="font-semibold text-ui-ink">Cette persona</span>
                       · {{ formatSheetDate(sheet.createdAt) }}
                     </p>
                     <UiButton
@@ -928,10 +928,10 @@ async function loadGallery() {
   galleryLoading.value = true
   galleryError.value = ''
   try {
-    const result = await $fetch('/api/face-ref-sheets')
+    // Seulement les fiches de CETTE persona (celles des autres restent dans la Bibliotheque).
+    const result = await $fetch('/api/face-ref-sheets', { query: { profileId: id.value } })
     const sheets = Array.isArray(result?.sheets) ? result.sheets : []
-    // Les fiches generees pour cette persona d abord.
-    gallerySheets.value = [...sheets].sort((a, b) => Number(b.profileId === id.value) - Number(a.profileId === id.value))
+    gallerySheets.value = sheets.filter((sheet) => sheet.profileId === id.value)
   } catch (err) {
     galleryError.value = err?.statusCode === 503 || err?.data?.statusCode === 503
       ? 'La galerie n’est pas encore activée sur ce serveur.'
