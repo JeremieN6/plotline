@@ -49,7 +49,12 @@
               {{ plan ? 'Réécrire le plan avec Claude' : 'Écrire le plan avec Claude' }}
             </UiButton>
             <UiButton v-if="!plan" variant="secondary" :disabled="generating" @click="startBlank">Écrire le plan moi-même</UiButton>
+            <UiButton v-if="plan || idea.trim()" variant="ghost" :disabled="generating" @click="resetDraft">Repartir de zéro</UiButton>
           </div>
+
+          <UiAlert v-if="restoredAt" tone="info" title="Brouillon retrouvé">
+            Ton idée et ton plan ont été rechargés ({{ restoredLabel }}). Ils restent dans ce navigateur, rien n’est envoyé au serveur.
+          </UiAlert>
 
           <UiAlert v-if="planError" title="Le plan n’a pas pu être écrit">{{ planError }}</UiAlert>
 
@@ -331,8 +336,74 @@ async function generate() {
   }
 }
 
+// Brouillon gardé dans le navigateur (voir app/utils/brollDraft.js) : idée, persona, plan, avis de Claude, stratégie.
+const restoredAt = ref(0)
+let saveTimer = null
+
+const restoredLabel = computed(() => {
+  const minutes = Math.max(0, Math.round((Date.now() - restoredAt.value) / 60000))
+  if (minutes < 1) return 'sauvegardé à l’instant'
+  if (minutes < 60) return `sauvegardé il y a ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  return hours < 24 ? `sauvegardé il y a ${hours} h` : `sauvegardé il y a ${Math.round(hours / 24)} j`
+})
+
+function saveDraftNow() {
+  if (!import.meta.client) return
+  try {
+    const raw = serializeBrollDraft({ idea: idea.value, profileId: profileId.value, plan: plan.value, critique: critique.value, faceStrategy: faceStrategy.value })
+    if (raw) localStorage.setItem(BROLL_DRAFT_KEY, raw)
+    else localStorage.removeItem(BROLL_DRAFT_KEY)
+  } catch {
+    // Stockage indisponible ou plein : le brouillon n'est simplement pas gardé.
+  }
+}
+
+watch([idea, profileId, plan, critique, faceStrategy], () => {
+  if (!import.meta.client) return
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(saveDraftNow, 500)
+}, { deep: true })
+
+onMounted(() => {
+  try {
+    const draft = parseBrollDraft(localStorage.getItem(BROLL_DRAFT_KEY))
+    if (!draft) return
+    idea.value = draft.idea
+    if (draft.profileId && profiles.value.some((profile) => profile.id === draft.profileId)) profileId.value = draft.profileId
+    faceStrategy.value = draft.faceStrategy
+    plan.value = draft.plan
+    critique.value = draft.critique
+    restoredAt.value = draft.savedAt
+  } catch {
+    // Brouillon illisible : on repart d'une page vide.
+  }
+})
+
+async function resetDraft() {
+  if (plan.value) {
+    const ok = await requestConfirmation({
+      title: 'Repartir de zéro ?',
+      message: 'Ton idée et ton plan actuels seront effacés de ce navigateur.',
+      confirmLabel: 'Tout effacer',
+    })
+    if (!ok) return
+  }
+  clearTimeout(saveTimer)
+  idea.value = ''
+  plan.value = null
+  critique.value = null
+  instruction.value = ''
+  planError.value = ''
+  restoredAt.value = 0
+  try { localStorage.removeItem(BROLL_DRAFT_KEY) } catch {}
+}
+
 onBeforeUnmount(() => {
   if (pollTimer) clearInterval(pollTimer)
   if (clockTimer) clearInterval(clockTimer)
+  // Dernier état enregistré tout de suite : la page peut se fermer pendant le délai de 500 ms.
+  clearTimeout(saveTimer)
+  saveDraftNow()
 })
 </script>
