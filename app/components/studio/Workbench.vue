@@ -332,9 +332,11 @@
               @change="selectPattern($event.target.value)"
             >
               <option value="">Template par défaut</option>
-              <option v-for="pattern in patternsForSelectedWidget" :key="pattern.id" :value="pattern.id">
-                {{ pattern.nom }}
-              </option>
+              <optgroup v-for="group in patternGroups" :key="group.label" :label="group.label">
+                <option v-for="pattern in group.patterns" :key="pattern.id" :value="pattern.id">
+                  {{ pattern.nom }}
+                </option>
+              </optgroup>
             </select>
           </div>
 
@@ -822,58 +824,8 @@ const carouselIdea = ref('')
 const carouselAssistLoading = ref(false)
 const carouselAssistError = ref('')
 
-// Polling vidéo asynchrone
-const videoPolling = ref({ active: false, contentId: null, intervalId: null })
-const videoResult = ref(null)
-
-function clearVideoPolling() {
-  if (videoPolling.value.intervalId) {
-    clearInterval(videoPolling.value.intervalId)
-    videoPolling.value.intervalId = null
-  }
-  videoPolling.value.active = false
-  videoPolling.value.contentId = null
-}
-
-async function pollVideoStatus(contentId) {
-  try {
-    const status = await $fetch(`/api/content/${contentId}/status`)
-    if (status?.done) {
-      clearVideoPolling()
-      videoResult.value = status
-
-      // Un contenu peut revenir en PENDING tout en portant une erreur: la
-      // generation a echoue et l ancien rendu a ete conserve. Sans ce test, cet
-      // echec s annoncait comme un succes.
-      if (status.failed) {
-        const detail = status.errorMessage || 'Génération vidéo échouée.'
-        pushToast({
-          title: 'Génération échouée',
-          message: status.keptPreviousRender ? `${detail} Ton rendu précédent est conservé.` : detail,
-          tone: 'error',
-        })
-      } else {
-        pushToast({ title: 'Vidéo prête !', message: 'Ta vidéo est disponible dans Mes créations.', tone: 'success' })
-      }
-    }
-  } catch {
-    // Ignore les erreurs transitoires du polling
-  }
-}
-
-function startVideoPolling(contentId) {
-  clearVideoPolling()
-  videoResult.value = null
-  videoPolling.value.active = true
-  videoPolling.value.contentId = contentId
-  videoPolling.value.intervalId = setInterval(() => pollVideoStatus(contentId), 5000)
-  // Premier check immédiat
-  pollVideoStatus(contentId)
-}
-
-onBeforeUnmount(() => {
-  clearVideoPolling()
-})
+// Suivi asynchrone d'une video en cours (voir useVideoPolling).
+const { videoPolling, videoResult, startVideoPolling, clearVideoPolling } = useVideoPolling({ pushToast })
 
 const { data: influencersData } = await useFetch('/api/profiles', {
   key: 'studio-influencers',
@@ -945,7 +897,7 @@ const selectedProfileHasFaceRef = computed(() => Boolean(String(selectedProfileF
 // template. La generation reutilise ensuite les memes endpoints que le prompt
 // libre (/api/generate/image, /api/generate/video).
 const { widgets: widgetsList, patterns: patternsList, artDirections: artDirectionsList, artDirectionWidgetIds, loadError: widgetsLoadError, loadWidgets, resolveWidget } = useWidgets()
-const { assistFreePrompt, assistWidgetFields, assistCarouselSlides, assistArtDirection } = usePromptAssist()
+const { assistFreePrompt, assistWidgetFields, assistCarouselSlides } = usePromptAssist()
 const selectedWidgetId = ref('')
 const selectedPatternId = ref('')
 const widgetGenerationType = ref('IMAGE')
@@ -959,71 +911,11 @@ const widgetAssetUploading = ref({})
 // widget Portrait Studio) : identifiants seulement, le serveur retrouve les fiches.
 const libraryAssetIds = ref([])
 
-// Direction artistique de la scene (Video Scenario) : ajoutee en tete de la
-// scene cote serveur au moment de resoudre le widget.
-const selectedArtDirectionId = ref('')
-const selectedArtDirection = computed(() => artDirectionsList.value.find((item) => item.id === selectedArtDirectionId.value) || null)
-
-// DA a parametres (ex. Studio de podcast) : par defaut la DA fournit tout ; une
-// phrase libre (Claude choisit les options) ou les menus du repli permettent de
-// changer un detail. Aucune donnee enregistree : tout vit le temps de la page.
-const artDirectionParams = ref({})
-const artChangeRequest = ref('')
-const artChangeLoading = ref(false)
-const artChangeMessage = ref('')
-const artChangeError = ref('')
-
-function defaultArtParams(direction) {
-  const values = {}
-  for (const parameter of direction?.parameters || []) values[parameter.key] = parameter.default
-  return values
-}
-
-// Resume lisible des reglages en cours : « Decor : ... · Lumiere : ... ».
-const artDirectionSummary = computed(() => {
-  const direction = selectedArtDirection.value
-  if (!direction?.parameters) return ''
-  return direction.parameters
-    .map((parameter) => {
-      const option = parameter.options.find((item) => item.id === artDirectionParams.value[parameter.key])
-      return `${parameter.label} : ${option?.label || '-'}`
-    })
-    .join(' · ')
-})
-
-async function applyArtChangeRequest() {
-  const direction = selectedArtDirection.value
-  const request = artChangeRequest.value.trim()
-  if (!direction?.parameters || !request || artChangeLoading.value) return
-  artChangeLoading.value = true
-  artChangeError.value = ''
-  artChangeMessage.value = ''
-  try {
-    const result = await assistArtDirection({
-      artDirectionId: direction.id,
-      request,
-      currentParams: artDirectionParams.value,
-    })
-    artDirectionParams.value = { ...defaultArtParams(direction), ...result.params }
-    const changedText = (result.changed || []).map((item) => `${item.label} : ${item.value}`).join(' · ')
-    artChangeMessage.value = changedText
-      ? `Changé : ${changedText}.${result.note ? ` ${result.note}` : ''}`
-      : (result.note || 'Rien à changer pour cette demande.')
-    artChangeRequest.value = ''
-  } catch (err) {
-    artChangeError.value = err?.data?.statusMessage || err?.statusMessage || 'Réglage impossible pour le moment.'
-  } finally {
-    artChangeLoading.value = false
-  }
-}
-
-// Changer de DA remet ses valeurs par defaut.
-watch(selectedArtDirectionId, () => {
-  artDirectionParams.value = defaultArtParams(selectedArtDirection.value)
-  artChangeRequest.value = ''
-  artChangeMessage.value = ''
-  artChangeError.value = ''
-})
+// Direction artistique de la scene (Video Scenario) et ses reglages : voir useArtDirectionPicker.
+const {
+  selectedArtDirectionId, selectedArtDirection, artDirectionParams, artChangeRequest, artChangeLoading, artChangeMessage, artChangeError,
+  artDirectionSummary, defaultArtParams, applyArtChangeRequest,
+} = useArtDirectionPicker({ artDirections: artDirectionsList })
 
 // Assistant Claude widgets (generique, tous les widgets) : idee libre ->
 // valeurs pour tous les champs texte du widget selectionne (deja des
@@ -1076,6 +968,16 @@ function appendAssetCodeToPrompt(code) {
 // type de compte cote serveur, voir useWidgets.js) -- vide pour la plupart
 // des widgets tant qu aucun pattern n a ete cure pour eux.
 const patternsForSelectedWidget = computed(() => patternsList.value.filter((item) => item.widgetId === selectedWidgetId.value))
+// Recettes rangees par famille (champ `groupe` de server/data/promptPatterns.js), dans l'ordre d'apparition.
+const patternGroups = computed(() => {
+  const groups = new Map()
+  for (const pattern of patternsForSelectedWidget.value) {
+    const label = pattern.groupe || 'Autres'
+    if (!groups.has(label)) groups.set(label, [])
+    groups.get(label).push(pattern)
+  }
+  return [...groups].map(([label, patterns]) => ({ label, patterns }))
+})
 
 function selectWidget(widgetId) {
   selectedWidgetId.value = widgetId
