@@ -26,6 +26,8 @@
 export const PROMPT_PATTERNS = [
   {
     id: 'PORTRAIT_COZY_HOME',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Portrait',
     nom: 'Portrait cozy home selfie',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -44,6 +46,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PORTRAIT_GOLDEN_HOUR_TIER_A',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Portrait',
     nom: 'Portrait golden hour bord de mer (adouci)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -62,6 +66,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PORTRAIT_GOLDEN_HOUR_TIER_B',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Portrait',
     nom: 'Portrait golden hour bord de mer (original)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -83,6 +89,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'SELFIE_MIROIR_TIER_A',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Selfie',
     nom: 'Selfie miroir chambre (adouci)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -101,6 +109,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'SELFIE_MIROIR_TIER_B',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Selfie',
     nom: 'Selfie miroir chambre (original)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -119,6 +129,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'SCENARIO_CONVERSATIONNEL',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Parole face caméra',
     nom: 'Scenario conversationnel renforce',
     type: 'VIDEO',
     widgetId: 'SCENARIO_BLOG',
@@ -144,6 +156,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'UGC_AVIS_PARLE',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Parole face caméra',
     nom: 'UGC avis parle au telephone (15s)',
     type: 'VIDEO',
     widgetId: 'SCENARIO_BLOG',
@@ -173,6 +187,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PORTRAIT_EDITORIAL_EXTERIEUR',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Portrait',
     nom: 'Portrait editorial en exterieur (golden hour, 85mm)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -198,6 +214,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PORTRAIT_AVEC_ASSETS',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Avec assets de la bibliothèque',
     nom: 'Portrait avec assets de la bibliotheque (voiture, lieu...)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -227,6 +245,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'VLOG_DV_CAMCORDER',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Vlog',
     nom: 'Vlog camescope DV annees 2000',
     type: 'VIDEO',
     widgetId: 'VLOG_LIFESTYLE',
@@ -249,6 +269,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PORTRAIT_POSE_CATALOGUE',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Poses',
     nom: 'Portrait a poses (catalogue de poses)',
     type: 'IMAGE',
     widgetId: 'PORTRAIT_STUDIO',
@@ -270,6 +292,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PODCAST_PARLE',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Podcast',
     nom: 'Video podcast, plan fixe (un intervenant)',
     type: 'VIDEO',
     widgetId: 'SCENARIO_BLOG',
@@ -298,6 +322,8 @@ export const PROMPT_PATTERNS = [
   },
   {
     id: 'PODCAST_MULTIPLAN',
+    // Famille affichee dans le menu des recettes (Studio) : les recettes proches sont regroupees.
+    groupe: 'Podcast',
     nom: 'Video podcast produite (changements de plan, plusieurs intervenants possibles)',
     type: 'VIDEO',
     widgetId: 'SCENARIO_BLOG',

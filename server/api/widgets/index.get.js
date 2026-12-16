@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
     // filtre serveur, jamais un filtrage cote front sur la liste complete.
     const patterns = getPromptPatterns()
       .filter((pattern) => pattern.selectable === true && isPatternAllowedForAccount(pattern, user.accountType))
-      .map(({ id, nom, type, widgetId, tier, tags, statut }) => ({ id, nom, type, widgetId, tier, tags, statut }));
+      .map(({ id, nom, type, widgetId, tier, tags, statut, groupe }) => ({ id, nom, type, widgetId, tier, tags, statut, groupe }));
 
     return { widgets: getWidgets(), patterns, artDirections: listArtDirections(), artDirectionWidgetIds: ART_DIRECTION_WIDGET_IDS };
   } catch (err) {
