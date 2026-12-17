@@ -498,6 +498,8 @@ function buildRuntime(fontFamilies, extraLoads = []) {
     'giant-soft': { dur: 0.55, f: (p) => { const e = expo(p); return { s: 1.12 - 0.12 * e, b: 30 * (1 - e), o: clamp(p * 2) }; } },
     'rise-soft': { dur: 0.4, f: (p) => { const e = cubic(p); return { y: 80 * (1 - e), o: e }; } },
     'fade-in': { dur: 0.3, f: (p) => ({ o: p }) },
+    // Capture seule : fondu et leger zoom (0,96 a 1), sans mouvement lateral.
+    'shot-in': { dur: 0.35, f: (p) => { const e = cubic(p); return { s: 0.96 + 0.04 * e, o: e }; } },
     flag: { dur: 0.3, f: (p) => ({ sy: backC(p, 1.6) }) },
     // Brutal : coupes franches. Les lignes s ouvrent de gauche a droite (masque), le numero tombe en frappe.
     // Dashboard : cartes douces. Une carte monte (0,4 s), une notification glisse (0,35 s), une pastille rebondit.
@@ -937,7 +939,7 @@ export const BARE_SHOT_BOX = { x: 60, y: 420, w: 960, h: 1100 };
 export function bareShotHtml(scene, ctx) {
   const b = BARE_SHOT_BOX;
   const img = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><img alt="" src="${ctx.illustrationUrl(scene.image)}" style="display:block;max-width:100%;max-height:100%;object-fit:contain"></div>`;
-  return fx(img, { x: b.x, y: b.y, w: b.w, h: b.h, enter: 'fade-in', fixedEnter: true, rot: 0, boil: 0, z: 1 });
+  return fx(img, { x: b.x, y: b.y, w: b.w, h: b.h, enter: 'shot-in', fixedEnter: true, rot: 0, boil: 0, z: 1 });
 }
 
 export function buildFacelessHtml(timeline, options = {}) {

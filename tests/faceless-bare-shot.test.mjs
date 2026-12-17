@@ -33,3 +33,9 @@ test('capture seule : aucun arrondi, ombre ni bordure sur l’image', () => {
   const tag = html.match(/<img[^>]*object-fit:contain[^>]*>/)[0];
   assert.ok(!/radius|shadow|border|outline|filter/.test(tag));
 });
+
+test('capture seule : petite animation d’apparition (fondu + léger zoom)', () => {
+  const html = render('papercraft', 'bare');
+  assert.ok(html.includes('data-enter="shot-in"'));
+  assert.ok(html.includes("'shot-in'"));
+});
