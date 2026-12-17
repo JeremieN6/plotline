@@ -1,0 +1,133 @@
+import { spawn } from 'node:child_process';
+
+import { resolveFfmpegPaths } from './ffmpegBinaries.js';
+
+// Montage de la video B-roll avec ffmpeg. Les constructeurs d arguments sont PURS (testes) ;
+// `runFfmpeg` / `probeDuration` sont les seuls a lancer un processus.
+
+export const BROLL_WIDTH = 720;
+export const BROLL_HEIGHT = 1280;
+export const BROLL_FPS = 24;
+// Les images sont agrandies de 20 % avant un glissement : la fenetre de 720x1280 a de la marge pour bouger.
+const PAN_SCALE = 1.2;
+// Zoom arriere : on part de 1,15x (jamais plus : un depart tres zoome est laid) et on revient a 1x.
+const ZOOM_START = 1.15;
+
+const FILL = `scale=${BROLL_WIDTH}:${BROLL_HEIGHT}:force_original_aspect_ratio=increase,crop=${BROLL_WIDTH}:${BROLL_HEIGHT}`;
+const ENCODE = ['-c:v', 'libx264', '-crf', '18', '-preset', 'veryfast'];
+const quiet = ['-v', 'error', '-y'];
+
+const seconds = (value) => Number(value).toFixed(3);
+
+/** Voix d une phrase : silences de debut et de fin retires, mono 44,1 kHz (wav). */
+export function buildVoiceTrimArgs({ input, output }) {
+  const filter = [
+    'silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.04',
+    'areverse',
+    'silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.08',
+    'areverse',
+    'aresample=44100',
+  ].join(',');
+  return [...quiet, '-i', input, '-af', filter, '-ac', '1', output];
+}
+
+/** Tranche d un clip visage : le debut est gardee, le cadrage ne change jamais (aucun zoom, aucun recadrage). */
+export function buildFaceSegmentArgs({ input, start = 0, duration, output }) {
+  return [
+    ...quiet,
+    '-ss', seconds(start), '-i', input, '-t', seconds(duration), '-an',
+    '-vf', `${FILL},fps=${BROLL_FPS},format=yuv420p`,
+    ...ENCODE, output,
+  ];
+}
+
+/** Filtre de mouvement d une image fixe sur `duration` secondes. Pur. */
+export function buildMotionFilter(motion, duration) {
+  const frames = Math.max(2, Math.round(duration * BROLL_FPS));
+  const big = (value) => Math.round(value);
+  const bigW = big(BROLL_WIDTH * PAN_SCALE);
+  const bigH = big(BROLL_HEIGHT * PAN_SCALE);
+  const base = `scale=${bigW}:${bigH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${bigW}:${bigH}`;
+  const t = seconds(duration);
+  switch (motion) {
+    case 'pan_left':
+      return `${base},crop=${BROLL_WIDTH}:${BROLL_HEIGHT}:x='(in_w-${BROLL_WIDTH})*(1-t/${t})':y='(in_h-${BROLL_HEIGHT})/2',fps=${BROLL_FPS},format=yuv420p`;
+    case 'pan_down':
+      return `${base},crop=${BROLL_WIDTH}:${BROLL_HEIGHT}:x='(in_w-${BROLL_WIDTH})/2':y='(in_h-${BROLL_HEIGHT})*t/${t}',fps=${BROLL_FPS},format=yuv420p`;
+    case 'pan_up':
+      return `${base},crop=${BROLL_WIDTH}:${BROLL_HEIGHT}:x='(in_w-${BROLL_WIDTH})/2':y='(in_h-${BROLL_HEIGHT})*(1-t/${t})',fps=${BROLL_FPS},format=yuv420p`;
+    case 'zoom_out': {
+      // zoompan travaille sur une image deux fois plus grande pour rester net.
+      const zw = BROLL_WIDTH * 2;
+      const zh = BROLL_HEIGHT * 2;
+      const prep = `scale=${zw}:${zh}:force_original_aspect_ratio=increase:flags=lanczos,crop=${zw}:${zh}`;
+      return `${prep},zoompan=z='${ZOOM_START}-${(ZOOM_START - 1).toFixed(2)}*on/${Math.max(1, frames - 1)}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${BROLL_WIDTH}x${BROLL_HEIGHT}:fps=${BROLL_FPS},format=yuv420p`;
+    }
+    case 'pan_right':
+    default:
+      return `${base},crop=${BROLL_WIDTH}:${BROLL_HEIGHT}:x='(in_w-${BROLL_WIDTH})*t/${t}':y='(in_h-${BROLL_HEIGHT})/2',fps=${BROLL_FPS},format=yuv420p`;
+  }
+}
+
+/** Plan image : une image fixe animee pendant `duration` secondes. */
+export function buildImageSegmentArgs({ input, motion, duration, output }) {
+  const frames = Math.max(2, Math.round(duration * BROLL_FPS));
+  const args = [...quiet, '-loop', '1', '-framerate', String(BROLL_FPS), '-i', input, '-an', '-vf', buildMotionFilter(motion, duration)];
+  // zoompan produit ses propres images : on borne le nombre de trames, sinon ffmpeg boucle indefiniment.
+  args.push('-frames:v', String(frames), ...ENCODE, output);
+  return args;
+}
+
+/** Assemble les plans muets (liste ffconcat) sans les re-encoder. */
+export function buildConcatArgs({ listFile, output }) {
+  return [...quiet, '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', output];
+}
+
+/**
+ * Piste audio : chaque phrase est calee dans la duree de son plan (silence ajoute ou coupe), puis tout est mis bout a bout.
+ * `voiceFiles` et `durations` : meme ordre que les plans.
+ */
+export function buildAudioArgs({ voiceFiles, durations, output }) {
+  const inputs = voiceFiles.flatMap((file) => ['-i', file]);
+  const chains = voiceFiles.map((_, index) => `[${index}]apad=whole_dur=${seconds(durations[index])},atrim=0:${seconds(durations[index])},asetpts=N/SR/TB[a${index}]`);
+  const labels = voiceFiles.map((_, index) => `[a${index}]`).join('');
+  const filter = `${chains.join(';')};${labels}concat=n=${voiceFiles.length}:v=0:a=1[aout]`;
+  return [...quiet, ...inputs, '-filter_complex', filter, '-map', '[aout]', '-c:a', 'aac', '-b:a', '160k', output];
+}
+
+/** Video finale : plans + voix, h264/aac, demarrage rapide. */
+export function buildMuxArgs({ video, audio, output }) {
+  return [...quiet, '-i', video, '-i', audio, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', output];
+}
+
+/** Liste ffconcat : les chemins sont proteges (apostrophes). */
+export function buildConcatList(files) {
+  return files.map((file) => `file '${String(file).replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n';
+}
+
+function run(binary, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary, args, { windowsHide: true });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve(stdout);
+      else reject(new Error(`ffmpeg a echoue (code ${code}) : ${stderr.trim().slice(-400)}`));
+    });
+  });
+}
+
+export function runFfmpeg(args) {
+  return run(resolveFfmpegPaths().ffmpegPath, args);
+}
+
+/** Duree d un fichier audio ou video, en secondes. */
+export async function probeDuration(file) {
+  const out = await run(resolveFfmpegPaths().ffprobePath, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
+  const value = Number(String(out).trim());
+  if (!Number.isFinite(value)) throw new Error('Duree illisible');
+  return value;
+}

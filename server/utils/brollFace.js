@@ -1,0 +1,80 @@
+import { GoogleGenAI } from '@google/genai';
+
+import { readImageSourceBuffer } from './faceRefReader.js';
+import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
+import { describeOmniFlashError, extractOmniFlashVideoBuffer, resolveGeminiApiKey, waitForOmniFlashInteraction } from './videoGeneration.js';
+
+// Plans VISAGE de la video B-roll : la persona regarde la camera, bouche fermee, camera FIXE.
+// La voix off est posee apres coup : le clip n a aucune parole.
+//
+// Deux appels payants, jamais plus :
+//  1. une image de depart « tete et epaules » tiree de la fiche de reference (un recadrage serre de la fiche donne un
+//     clip qui demarre en gros plan puis recule : essai du 2026-12-15) ;
+//  2. un clip Omni Flash par groupe de plans visage (voir planFaceClips).
+
+export const BROLL_FACE_MODEL = String(process.env.BROLL_FACE_MODEL || 'gemini-omni-1.2-flash').trim();
+// L image de depart ancre l identite de TOUS les plans visage : on prend le modele le plus fidele (3 Pro), comme les fiches visage.
+export const BROLL_START_IMAGE_MODEL = String(process.env.BROLL_START_IMAGE_MODEL || 'gemini-3-pro-image-preview').trim();
+
+const DEFAULT_ACTION = 'a calm neutral expression that slowly turns into a very slight closed-mouth smile, with a small gentle head movement';
+
+const pronounFor = (persona) => (persona?.gender === 'MALE' ? { subject: 'He', possessive: 'His' } : { subject: 'She', possessive: 'Her' });
+
+export function buildStartImagePrompt(persona) {
+  const { possessive } = pronounFor(persona);
+  return [
+    'The reference image is a face reference sheet of ONE person.',
+    'Generate ONE single photorealistic portrait of this exact same person (same face, same facial structure, same eye color, same skin with its natural details, same hair color).',
+    'Framing: head and shoulders, centered, vertical 9:16, forehead fully visible, camera at eye level, looking straight into the camera.',
+    'Plain light grey seamless studio background. A plain white crew-neck t-shirt.',
+    `${possessive} hair keeps the length, color and style of the reference, worn loose and natural, NOT tucked behind the ears.`,
+    'Neutral relaxed expression, mouth closed.',
+    'No text, no panels, no collage, no camera interface, no props.',
+  ].join(' ');
+}
+
+/** Consigne du clip : camera fixe, puis ce que fait la persona, plan par plan (un clip peut servir plusieurs plans). */
+export function buildFaceClipPrompt({ persona, parts }) {
+  const { subject, possessive } = pronounFor(persona);
+  const actions = parts.map((part) => String(part.action || '').trim() || DEFAULT_ACTION);
+  const doing = actions.length === 1
+    ? `${subject} does the following: ${actions[0]}.`
+    : `Over the clip, in this order: ${parts.map((part, i) => `from ${part.start.toFixed(1)} s to ${(part.start + part.duration).toFixed(1)} s, ${actions[i]}`).join('; ')}.`;
+  return [
+    'Animate this exact portrait with a completely LOCKED-OFF camera on a tripod: the framing stays identical from the first frame to the last.',
+    'No zoom, no push-in, no pull-out, no dolly, no pan, no cut, no change of shot.',
+    `${subject} looks straight into the camera, mouth closed, no speech.`,
+    doing,
+    `${possessive} hair stays exactly as in the image.`,
+    `Same face and identity as the reference. No on-screen text, no captions, no phone interface or camera UI.`,
+  ].join(' ');
+}
+
+/** Image de depart (UN appel Gemini) a partir de la fiche de reference de la persona. */
+export async function generateStartImage({ persona, generateImage = generateImageFromGeminiWithSafetyFallback, readSource = readImageSourceBuffer }) {
+  const asset = await readSource(persona.faceRefPath);
+  const inline = await generateImage(buildStartImagePrompt(persona), [
+    { inlineData: { mimeType: asset.mimeType, data: asset.buffer.toString('base64') } },
+  ], { model: BROLL_START_IMAGE_MODEL, aspectRatio: '9:16' });
+  return { buffer: Buffer.from(inline.data, 'base64'), mimeType: inline.mimeType || 'image/png' };
+}
+
+/** Un clip visage (UN appel Omni Flash) de `seconds` secondes. Renvoie le buffer mp4. */
+export async function generateFaceClip({ startImage, seconds, prompt, apiKey = resolveGeminiApiKey(), createClient }) {
+  const ai = createClient ? createClient() : new GoogleGenAI({ apiKey, httpOptions: { timeout: 300000 } });
+  let interaction;
+  try {
+    interaction = await ai.interactions.create({
+      model: BROLL_FACE_MODEL,
+      input: [
+        { type: 'image', data: startImage.buffer.toString('base64'), mime_type: startImage.mimeType },
+        { type: 'text', text: prompt },
+      ],
+      response_format: { type: 'video', aspect_ratio: '9:16', duration: `${seconds}s`, resolution: '720p' },
+    });
+  } catch (error) {
+    throw new Error(describeOmniFlashError(error));
+  }
+  interaction = await waitForOmniFlashInteraction(ai, interaction);
+  return extractOmniFlashVideoBuffer(interaction);
+}

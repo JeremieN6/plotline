@@ -209,7 +209,7 @@ async function requestVeoVideo({ prompt, apiKey, faceRefImage, aspectRatio }) {
 // explicite que pour Veo/Kling, car quota et activation du modele sur le
 // projet Google Cloud sont les deux causes d echec les plus probables dans les
 // premieres semaines suivant sa sortie.
-function describeOmniFlashError(error) {
+export function describeOmniFlashError(error) {
   const rawMessage = normalizeErrorMessage(error, 'Omni Flash');
   const message = rawMessage.toLowerCase();
 
@@ -237,7 +237,7 @@ function describeOmniFlashError(error) {
 // Une requete de statut isolee qui echoue (timeout reseau, hoquet transitoire)
 // ne doit pas faire perdre toute une generation deja payee cote Google : on
 // retente quelques fois avant d abandonner reellement.
-async function waitForOmniFlashInteraction(ai, interaction) {
+export async function waitForOmniFlashInteraction(ai, interaction) {
   let attempts = 0;
   let consecutiveErrors = 0;
 
@@ -267,7 +267,7 @@ async function waitForOmniFlashInteraction(ai, interaction) {
   return interaction;
 }
 
-function extractOmniFlashVideoBuffer(interaction) {
+export function extractOmniFlashVideoBuffer(interaction) {
   const base64Video = String(interaction?.output_video?.data || '').trim();
   if (!base64Video) {
     throw new Error(`Reponse Omni Flash sans output_video.data exploitable: ${JSON.stringify(interaction).slice(0, 500)}`);

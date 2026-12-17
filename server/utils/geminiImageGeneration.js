@@ -127,7 +127,7 @@ function extractInlineDataFromResponse(imageResponse) {
   return imagePart.inlineData ?? imagePart.inline_data;
 }
 
-async function generateImageFromGemini(prompt, extraParts = [], model = resolveGeneralImageModel()) {
+async function generateImageFromGemini(prompt, extraParts = [], model = resolveGeneralImageModel(), aspectRatio = '') {
   const geminiKey = process.env.GEMINI_API_KEY;
   if (!geminiKey || geminiKey.trim() === '...' || geminiKey.trim() === '') {
     throw new Error('GEMINI_API_KEY non configuree dans .env');
@@ -144,6 +144,8 @@ async function generateImageFromGemini(prompt, extraParts = [], model = resolveG
     ],
     config: {
       responseModalities: [Modality.TEXT, Modality.IMAGE],
+      // Format demande explicitement (ex. 9:16 du B-roll) ; sans lui, le comportement d'avant ne change pas.
+      ...(aspectRatio ? { imageConfig: { aspectRatio } } : {}),
     },
   });
 
@@ -152,8 +154,9 @@ async function generateImageFromGemini(prompt, extraParts = [], model = resolveG
 
 export async function generateImageFromGeminiWithSafetyFallback(prompt, extraParts = [], options = {}) {
   const model = String(options?.model || '').trim() || resolveGeneralImageModel();
+  const aspectRatio = String(options?.aspectRatio || '').trim();
   try {
-    return await generateImageFromGemini(prompt, extraParts, model);
+    return await generateImageFromGemini(prompt, extraParts, model, aspectRatio);
   } catch (error) {
     if (error instanceof ImageSafetyError) {
       return await retryWithSanitizedPrompt(prompt, extraParts, error, 'IMAGE_SAFETY detected', model);
@@ -161,7 +164,7 @@ export async function generateImageFromGeminiWithSafetyFallback(prompt, extraPar
 
     if (isTransientGeminiError(error)) {
       console.warn('[gemini-image] transient Gemini error detected, retrying image generation once.');
-      return await generateImageFromGemini(prompt, extraParts, model);
+      return await generateImageFromGemini(prompt, extraParts, model, aspectRatio);
     }
 
     if (!(error instanceof GeminiNoPartsError) || !isRetryableNoPartsFinishReason(error.finishReason)) {
