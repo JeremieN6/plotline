@@ -4,8 +4,9 @@ import { readImageSourceBuffer } from './faceRefReader.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
 import { describeOmniFlashError, extractOmniFlashVideoBuffer, resolveGeminiApiKey, waitForOmniFlashInteraction } from './videoGeneration.js';
 
-// Plans VISAGE de la video B-roll : la persona regarde la camera, bouche fermee, camera FIXE.
-// La voix off est posee apres coup : le clip n a aucune parole.
+// Plans VISAGE de la video B-roll : la persona regarde la camera, camera FIXE.
+//  - voix off : bouche fermee, la voix ElevenLabs est posee apres coup (le clip n a aucune parole) ;
+//  - parle    : la persona dit la phrase elle-meme (voix d Omni Flash, jamais celle d ElevenLabs : le modele n accepte aucun audio).
 //
 // Deux appels payants, jamais plus :
 //  1. une image de depart « tete et epaules » tiree de la fiche de reference (un recadrage serre de la fiche donne un
@@ -47,6 +48,24 @@ export function buildFaceClipPrompt({ persona, parts }) {
     doing,
     `${possessive} hair stays exactly as in the image.`,
     `Same face and identity as the reference. No on-screen text, no captions, no phone interface or camera UI.`,
+  ].join(' ');
+}
+
+/**
+ * Consigne d un clip visage PARLE : la persona dit la phrase une fois, face camera, camera FIXE.
+ * Omni Flash joue le texte plus qu il ne le lit : on lui interdit de repeter, d ajouter ou de sauter un mot, et tout texte ecrit.
+ */
+export function buildSpokenClipPrompt({ persona, say, action = '' }) {
+  const { subject, possessive } = pronounFor(persona);
+  const doing = String(action || '').trim();
+  return [
+    'Animate this exact portrait with a completely LOCKED-OFF camera on a tripod: the framing stays identical from the first frame to the last.',
+    'No zoom, no push-in, no pull-out, no dolly, no pan, no cut, no change of shot.',
+    `${subject} looks straight into the camera and speaks clearly, in French, with natural lip movement synced to the speech${doing ? `, while ${doing}` : ''}.`,
+    'Say the quoted text exactly once, word for word, at a calm natural pace. Never repeat a word or a sentence, never add, skip or invent a word, and stop speaking right after the last word.',
+    `${possessive} hair stays exactly as in the image. Same face and identity as the reference.`,
+    'Do not show subtitles, captions or any on-screen text: the video contains no written words at all, and no phone or camera interface.',
+    `Text: "${String(say || '').trim()}"`,
   ].join(' ');
 }
 

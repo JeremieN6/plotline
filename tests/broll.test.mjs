@@ -299,3 +299,25 @@ test('un plan parle a son propre clip et ne rejoint jamais le clip partage des p
   assert.ok(withSpoken.parts.spokenClips > 0);
   assert.ok(withSpoken.usd !== withoutSpoken.usd);
 });
+
+test('production : un plan parle n est pas synthetise, a son clip, sa piste audio et sa duree vient de la parole du clip', async () => {
+  const plan = demoPlan();
+  plan.segments[3] = { kind: 'face', say: 'J’ai failli tout arrêter.', action: 'chops an onion', speech: 'spoken', model: 'omni' };
+  const log = [];
+  const deps = fakeDeps(log);
+  const prompts = [];
+  deps.generateFaceClip = async ({ seconds, prompt }) => { log.push(['clip', seconds]); prompts.push(prompt); return Buffer.from('mp4'); };
+  const result = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', strategy: 'single', deps });
+  // 6 plans dont 1 parle : 5 syntheses seulement, et la phrase du plan parle n est jamais envoyee a ElevenLabs.
+  assert.equal(log.filter((entry) => entry[0] === 'voix').length, 5);
+  assert.ok(!log.some((entry) => entry[0] === 'voix' && /failli/.test(entry[1])));
+  // Clip partage des plans visage en voix off + un clip PARLE a part.
+  assert.equal(log.filter((entry) => entry[0] === 'clip').length, 2);
+  assert.ok(prompts.some((prompt) => /Say the quoted text exactly once/.test(prompt) && /J’ai failli tout arrêter\./.test(prompt) && /chops an onion/.test(prompt)));
+  assert.ok(prompts.some((prompt) => /mouth closed, no speech/.test(prompt)), 'les plans en voix off restent bouche fermee');
+  // Piste audio du clip extraite, duree = parole mesuree + souffle, jamais plus que le clip.
+  assert.ok(log.some((entry) => entry[0] === 'ffmpeg' && entry[1] === 'parle-3.wav'));
+  assert.equal(result.durations[3], 3, 'parole + souffle = 3,2 s mais le clip (sonde a 3 s) plafonne');
+  assert.deepEqual(result.spokenClips.map((entry) => entry.segment), [3]);
+  assert.equal(result.estimate.spokenCount, 1);
+});
