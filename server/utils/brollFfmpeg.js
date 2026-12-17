@@ -31,6 +31,20 @@ export function buildVoiceTrimArgs({ input, output }) {
   return [...quiet, '-i', input, '-af', filter, '-ac', '1', output];
 }
 
+/** Piste audio d un clip visage PARLE (la voix d Omni Flash), mono 44,1 kHz, niveau ramene vers celui d une voix off. */
+export function buildClipAudioArgs({ input, output }) {
+  return [...quiet, '-i', input, '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100', '-ac', '1', output];
+}
+
+/**
+ * Fin de la parole d un clip parle : on ne retire QUE les silences de fin (ceux du debut gardent la synchro avec l image),
+ * la duree du fichier obtenu = debut silencieux + parole.
+ */
+export function buildSpeechTailTrimArgs({ input, output }) {
+  const filter = 'areverse,silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.08,areverse';
+  return [...quiet, '-i', input, '-af', filter, '-ac', '1', output];
+}
+
 /** Tranche d un clip visage : le debut est gardee, le cadrage ne change jamais (aucun zoom, aucun recadrage). */
 export function buildFaceSegmentArgs({ input, start = 0, duration, output }) {
   return [

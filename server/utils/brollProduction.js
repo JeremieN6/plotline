@@ -2,11 +2,12 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildFaceClipPrompt, generateFaceClip, generateStartImage } from './brollFace.js';
+import { buildFaceClipPrompt, buildSpokenClipPrompt, generateFaceClip, generateStartImage } from './brollFace.js';
 import {
-  buildAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildImageSegmentArgs, buildMuxArgs, buildVoiceTrimArgs, probeDuration, runFfmpeg,
+  buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildImageSegmentArgs, buildMuxArgs, buildSpeechTailTrimArgs,
+  buildVoiceTrimArgs, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
-import { estimateBrollCost, planFaceClips, segmentSeconds, spokenText } from './brollPlan.js';
+import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { ELEVENLABS_DEFAULT_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
@@ -58,6 +59,12 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     const voiceFiles = [];
     const voiceSeconds = [];
     for (let index = 0; index < segments.length; index += 1) {
+      // Un plan PARLE a sa propre voix (celle du clip, voir plus bas) : rien a synthetiser ici.
+      if (segments[index].kind === 'face' && segments[index].speech === 'spoken') {
+        voiceFiles.push(null);
+        voiceSeconds.push(Math.max(0.8, estimateSegmentSeconds(segments[index].say) - 0.2));
+        continue;
+      }
       const synthesis = await deps.synthesize({ text: segments[index].say, voiceId, modelId: ELEVENLABS_DEFAULT_MODEL });
       await deps.writeFile(file(`voix-${index}.mp3`), synthesis.audio);
       await deps.runFfmpeg(buildVoiceTrimArgs({ input: file(`voix-${index}.mp3`), output: file(`voix-${index}.wav`) }));
@@ -65,6 +72,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
       voiceSeconds.push(await deps.probeDuration(file(`voix-${index}.wav`)));
     }
     const durations = voiceSeconds.map((value) => segmentSeconds(value));
+    const spokenPlans = planSpokenClips(plan);
 
     // 2. Images des plans de coupe.
     const imageFiles = {};
@@ -81,7 +89,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     // 3. Plans visage : une image de depart, puis un clip par groupe de plans.
     const clips = planFaceClips(plan, durations, { strategy });
     const faceSources = {};
-    if (clips.length) {
+    if (clips.length || spokenPlans.length) {
       if (!persona?.faceRefPath) throw new Error('Les plans visage demandent une persona avec fiche de référence.');
       onStep('image de départ');
       const startImage = await deps.generateStartImage({ persona });
@@ -91,6 +99,21 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         const clipBuffer = await deps.generateFaceClip({ startImage, seconds: clips[c].seconds, prompt });
         await deps.writeFile(file(`clip-${c}.mp4`), clipBuffer);
         for (const part of clips[c].parts) faceSources[part.index] = { file: file(`clip-${c}.mp4`), start: part.start };
+      }
+      // Plans PARLES : un clip chacun ; la duree du plan = la parole reelle du clip, sa piste audio remplace la voix off.
+      for (let s = 0; s < spokenPlans.length; s += 1) {
+        const { index, seconds } = spokenPlans[s];
+        onStep(`clip parlé ${s + 1}/${spokenPlans.length}`);
+        const prompt = buildSpokenClipPrompt({ persona, say: segments[index].say, action: segments[index].action });
+        const clipBuffer = await deps.generateFaceClip({ startImage, seconds, prompt });
+        await deps.writeFile(file(`parle-${index}.mp4`), clipBuffer);
+        await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-${index}.mp4`), output: file(`parle-${index}.wav`) }));
+        await deps.runFfmpeg(buildSpeechTailTrimArgs({ input: file(`parle-${index}.wav`), output: file(`parle-fin-${index}.wav`) }));
+        const speechEnd = await deps.probeDuration(file(`parle-fin-${index}.wav`));
+        const clipLength = await deps.probeDuration(file(`parle-${index}.mp4`));
+        durations[index] = Math.min(segmentSeconds(speechEnd), Math.max(1, clipLength));
+        voiceFiles[index] = file(`parle-${index}.wav`);
+        faceSources[index] = { file: file(`parle-${index}.mp4`), start: 0 };
       }
     }
 
@@ -120,6 +143,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
       duration: total,
       estimate: estimateBrollCost(plan, { strategy, durations }),
       faceClips: clips.map((clipInfo) => ({ seconds: clipInfo.seconds, segments: clipInfo.parts.map((part) => part.index) })),
+      spokenClips: spokenPlans.map((entry) => ({ seconds: entry.seconds, segment: entry.index })),
     };
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
@@ -127,7 +151,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
 }
 
 /** Enregistre la video produite sur le contenu (nouvelle version, statut PENDING pour relecture). */
-export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, voiceMode, strategy, durations, estimate, faceClips, idea }) {
+export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips = [], idea }) {
   const videoUrl = await saveGeneratedVideoBuffer(video, 'video_broll');
   await finalizeContentWithVersion(
     prisma,
@@ -136,7 +160,7 @@ export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, v
     {
       generationModel: 'broll',
       // De quoi comprendre une video plus tard ; les fichiers intermediaires (clips, images, voix) ne sont PAS conserves.
-      renderSpec: { kind: RENDER_SPEC_KIND, specVersion: 1, plan, idea, voiceId, voiceMode, strategy, durations, estimate, faceClips },
+      renderSpec: { kind: RENDER_SPEC_KIND, specVersion: 1, plan, idea, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips },
     },
   );
 }

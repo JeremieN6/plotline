@@ -35,7 +35,22 @@
           </div>
         </div>
 
-        <UiField label="Phrase dite par la voix off" :for-id="`broll-say-${index}`" :hint="sayHint(segment)">
+        <div v-if="segment.kind === 'face'" class="space-y-2">
+          <UiSegmented
+            :model-value="segment.speech || 'voiceover'"
+            :options="speechOptions"
+            :label="`Voix du plan ${index + 1}`"
+            @update:model-value="setSegment(index, 'speech', $event)"
+          />
+          <UiAlert v-if="segment.speech === 'spoken'" tone="info" title="Voix différente de la voix off">
+            Sur ce plan, c’est le modèle vidéo qui dit la phrase : sa voix n’est pas celle d’ElevenLabs et le résultat n’est pas garanti (synchro des lèvres, voix). Un plan parlé coûte un clip dédié, environ 0,29 $ pour 4 s.
+          </UiAlert>
+          <UiField label="Modèle du plan" :for-id="`broll-model-${index}`">
+            <UiSelect :id="`broll-model-${index}`" :model-value="segment.model || 'omni'" :options="modelOptions" @update:model-value="setSegment(index, 'model', $event)" />
+          </UiField>
+        </div>
+
+        <UiField :label="segment.kind === 'face' && segment.speech === 'spoken' ? 'Phrase dite par la persona' : 'Phrase dite par la voix off'" :for-id="`broll-say-${index}`" :hint="sayHint(segment)">
           <UiTextarea :id="`broll-say-${index}`" :model-value="segment.say" :rows="2" :maxlength="maxSay" @update:model-value="setSegment(index, 'say', $event)" />
         </UiField>
 
@@ -43,7 +58,7 @@
           v-if="segment.kind === 'face'"
           label="Ce que fait la persona (en anglais)"
           :for-id="`broll-action-${index}`"
-          hint="Une action simple et discrète : raises one eyebrow, small shrug, slight smile. Vide = expression neutre qui s’adoucit. La caméra ne bouge jamais."
+          hint="Une action discrète (raises one eyebrow, slight smile) ou qui illustre le propos (chops an onion, drinks a coffee, writes in a notebook). Vide = expression neutre qui s’adoucit. La caméra ne bouge jamais."
         >
           <UiInput :id="`broll-action-${index}`" :model-value="segment.action" @update:model-value="setSegment(index, 'action', $event)" />
         </UiField>
@@ -68,7 +83,7 @@
 </template>
 
 <script setup>
-import { BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
+import { BROLL_FACE_MODELS, BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -82,6 +97,8 @@ const kindOptions = [
   { value: 'face', label: 'Visage' },
   { value: 'image', label: 'Image' },
 ]
+const speechOptions = Object.entries(BROLL_SPEECH_MODES).map(([value, label]) => ({ value, label }))
+const modelOptions = Object.entries(BROLL_FACE_MODELS).map(([value, label]) => ({ value, label }))
 const motionOptions = Object.entries(BROLL_MOTIONS).map(([value, label]) => ({ value, label }))
 const atLimit = computed(() => props.modelValue.segments.length >= BROLL_MAX_SEGMENTS)
 
@@ -104,7 +121,7 @@ function setKind(index, kind) {
     const segment = plan.segments[index]
     if (segment.kind === kind) return
     plan.segments[index] = kind === 'face'
-      ? { kind, say: segment.say, action: '' }
+      ? { kind, say: segment.say, action: '', speech: 'voiceover', model: 'omni' }
       : { kind, say: segment.say, motion: 'pan_right', imagePrompt: '' }
   })
 }
@@ -120,7 +137,7 @@ const remove = (index) => update((plan) => { plan.segments.splice(index, 1) })
 function add(kind) {
   update((plan) => {
     plan.segments.push(kind === 'face'
-      ? { kind, say: '', action: '' }
+      ? { kind, say: '', action: '', speech: 'voiceover', model: 'omni' }
       : { kind, say: '', motion: 'pan_right', imagePrompt: '' })
   })
 }

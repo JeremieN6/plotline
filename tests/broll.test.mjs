@@ -250,3 +250,74 @@ test('production : plan visage sans fiche de référence, refus avant les appels
   );
   assert.equal(log.some((entry) => entry[0] === 'clip' || entry[0] === 'depart'), false);
 });
+
+// ---- Modes : plan visage en voix off ou parle ----
+test('plan visage : voix off par defaut, parle et modele sont gardes, valeurs inconnues ramenees au defaut', async () => {
+  const { sanitizeBrollPlan } = await import('../server/utils/brollPlan.js');
+  const plan = sanitizeBrollPlan({
+    segments: [
+      { kind: 'face', say: 'a', action: 'chops an onion' },
+      { kind: 'face', say: 'b', speech: 'spoken', model: 'omni' },
+      { kind: 'face', say: 'c', speech: 'nimporte', model: 'inconnu' },
+      { kind: 'image', say: 'd', imagePrompt: 'x' },
+    ],
+  });
+  assert.equal(plan.segments[0].speech, 'voiceover');
+  assert.equal(plan.segments[1].speech, 'spoken');
+  assert.equal(plan.segments[2].speech, 'voiceover');
+  assert.equal(plan.segments[2].model, 'omni');
+  assert.equal(plan.segments[3].speech, undefined);
+});
+
+test('validation : 3 plans parles au maximum, Kling refuse tant qu il n est pas branche', async () => {
+  const { validateBrollPlan } = await import('../server/utils/brollPlan.js');
+  const face = (extra = {}) => ({ kind: 'face', say: 'une phrase', action: '', speech: 'voiceover', model: 'omni', ...extra });
+  const image = { kind: 'image', say: 'texte', motion: 'pan_right', imagePrompt: 'a desk' };
+  const fourSpoken = { segments: [face({ speech: 'spoken' }), face({ speech: 'spoken' }), face({ speech: 'spoken' }), face({ speech: 'spoken' }), image] };
+  assert.ok(validateBrollPlan(fourSpoken, { hasFaceRef: true }).some((e) => /parlés/.test(e)));
+  const kling = { segments: [face({ model: 'kling' }), image, image] };
+  assert.ok(validateBrollPlan(kling, { hasFaceRef: true }).some((e) => /Kling/.test(e)));
+  const ok = { segments: [face({ speech: 'spoken' }), image, image] };
+  assert.deepEqual(validateBrollPlan(ok, { hasFaceRef: true }), []);
+});
+
+test('un plan parle a son propre clip et ne rejoint jamais le clip partage des plans en voix off', async () => {
+  const { planFaceClips, planSpokenClips, estimateBrollCost } = await import('../server/utils/brollPlan.js');
+  const face = (speech) => ({ kind: 'face', say: 'une phrase assez courte', action: '', speech, model: 'omni' });
+  const image = { kind: 'image', say: 'texte', motion: 'pan_right', imagePrompt: 'x' };
+  const plan = { segments: [face('voiceover'), image, face('spoken'), image, face('voiceover')] };
+  const shared = planFaceClips(plan, [2, 2, 2, 2, 2], { strategy: 'single' });
+  assert.equal(shared.length, 1);
+  assert.deepEqual(shared[0].parts.map((part) => part.index), [0, 4]);
+  const spoken = planSpokenClips(plan);
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].index, 2);
+  assert.ok(spoken[0].seconds >= 3);
+  const withSpoken = estimateBrollCost(plan, { strategy: 'single' });
+  const withoutSpoken = estimateBrollCost({ segments: [face('voiceover'), image, face('voiceover'), image, face('voiceover')] }, { strategy: 'single' });
+  assert.equal(withSpoken.spokenCount, 1);
+  assert.ok(withSpoken.parts.spokenClips > 0);
+  assert.ok(withSpoken.usd !== withoutSpoken.usd);
+});
+
+test('production : un plan parle n est pas synthetise, a son clip, sa piste audio et sa duree vient de la parole du clip', async () => {
+  const plan = demoPlan();
+  plan.segments[3] = { kind: 'face', say: 'J’ai failli tout arrêter.', action: 'chops an onion', speech: 'spoken', model: 'omni' };
+  const log = [];
+  const deps = fakeDeps(log);
+  const prompts = [];
+  deps.generateFaceClip = async ({ seconds, prompt }) => { log.push(['clip', seconds]); prompts.push(prompt); return Buffer.from('mp4'); };
+  const result = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', strategy: 'single', deps });
+  // 6 plans dont 1 parle : 5 syntheses seulement, et la phrase du plan parle n est jamais envoyee a ElevenLabs.
+  assert.equal(log.filter((entry) => entry[0] === 'voix').length, 5);
+  assert.ok(!log.some((entry) => entry[0] === 'voix' && /failli/.test(entry[1])));
+  // Clip partage des plans visage en voix off + un clip PARLE a part.
+  assert.equal(log.filter((entry) => entry[0] === 'clip').length, 2);
+  assert.ok(prompts.some((prompt) => /Say the quoted text exactly once/.test(prompt) && /J’ai failli tout arrêter\./.test(prompt) && /chops an onion/.test(prompt)));
+  assert.ok(prompts.some((prompt) => /mouth closed, no speech/.test(prompt)), 'les plans en voix off restent bouche fermee');
+  // Piste audio du clip extraite, duree = parole mesuree + souffle, jamais plus que le clip.
+  assert.ok(log.some((entry) => entry[0] === 'ffmpeg' && entry[1] === 'parle-3.wav'));
+  assert.equal(result.durations[3], 3, 'parole + souffle = 3,2 s mais le clip (sonde a 3 s) plafonne');
+  assert.deepEqual(result.spokenClips.map((entry) => entry.segment), [3]);
+  assert.equal(result.estimate.spokenCount, 1);
+});

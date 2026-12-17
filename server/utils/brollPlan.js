@@ -1,7 +1,10 @@
 import { stripDashPunctuation } from './textStyleRules.js';
 
 // Video B-roll : une voix off posee sur un montage de PLANS, chacun porte par une phrase.
-//  - plan "face"  : la persona regarde la camera (clip Omni Flash, camera FIXE, sans parole : la voix est la voix off) ;
+//  - plan "face"  : la persona a l ecran (clip Omni Flash, camera FIXE). Deux facons, au choix par plan :
+//      * "voiceover" (defaut) : bouche fermee, la voix off ElevenLabs est posee dessus ; elle peut faire une ACTION (boire, emincer...) ;
+//      * "spoken"             : elle DIT la phrase face camera, avec la voix d Omni Flash (le modele n accepte aucun audio exterieur,
+//                               donc cette voix est DIFFERENTE de la voix ElevenLabs) ;
 //  - plan "image" : une image generee (objets, decors, jamais de visage ni de texte) animee par ffmpeg.
 // Ce fichier est PUR (aucun appel reseau) : il sert au serveur ET a la page (estimation du cout avant de payer).
 
@@ -13,6 +16,12 @@ export const BROLL_MAX_SAY = 180;
 export const BROLL_MAX_TOTAL_SAY = 1100;
 export const BROLL_MAX_PROMPT = 500;
 export const BROLL_MAX_ACTION = 200;
+export const BROLL_MAX_SPOKEN_SEGMENTS = 3;
+
+// Facon dont un plan visage est porte par le son.
+export const BROLL_SPEECH_MODES = { voiceover: 'Voix off', spoken: 'Parlé face caméra' };
+// Modele qui produit un plan visage. Omni Flash par defaut ; Kling est propose mais PAS branche (voir validateBrollPlan).
+export const BROLL_FACE_MODELS = { omni: 'Omni Flash', kling: 'Kling (pas encore disponible)' };
 
 export const BROLL_KINDS = { face: 'Visage', image: 'Image' };
 
@@ -37,6 +46,8 @@ export const BROLL_COST = {
   faceClipFixed: 0.01,
   startImage: 0.14,
   image: 0.05,
+  // Un plan parle depasse souvent un peu sa phrase estimee : marge payee en plus (secondes).
+  spokenMarginSeconds: 1,
   minFaceClipSeconds: 3,
   maxFaceClipSeconds: 15,
 };
@@ -68,7 +79,13 @@ export function sanitizeBrollPlan(raw) {
     const say = stripDashPunctuation(clip(item?.say, BROLL_MAX_SAY));
     const kind = item?.kind === 'face' ? 'face' : 'image';
     if (kind === 'face') {
-      segments.push({ kind, say, action: clip(item?.action, BROLL_MAX_ACTION) });
+      segments.push({
+        kind,
+        say,
+        action: clip(item?.action, BROLL_MAX_ACTION),
+        speech: item?.speech === 'spoken' ? 'spoken' : 'voiceover',
+        model: item?.model === 'kling' ? 'kling' : 'omni',
+      });
       lastMotion = '';
       continue;
     }
@@ -102,11 +119,14 @@ export function validateBrollPlan(plan, { hasFaceRef = false } = {}) {
   const imageCount = segments.length - faceCount;
   if (faceCount > BROLL_MAX_FACE_SEGMENTS) errors.push(`${BROLL_MAX_FACE_SEGMENTS} plans visage au maximum.`);
   if (imageCount > BROLL_MAX_IMAGE_SEGMENTS) errors.push(`${BROLL_MAX_IMAGE_SEGMENTS} images au maximum.`);
+  const spokenCount = segments.filter((segment) => segment.kind === 'face' && segment.speech === 'spoken').length;
+  if (spokenCount > BROLL_MAX_SPOKEN_SEGMENTS) errors.push(`${BROLL_MAX_SPOKEN_SEGMENTS} plans parlés au maximum (chacun est un clip payant).`);
   if (faceCount && !hasFaceRef) errors.push('Les plans visage demandent une persona avec fiche de référence : choisis-en une, ou retire les plans visage.');
 
   segments.forEach((segment, index) => {
     const number = index + 1;
     if (!String(segment?.say || '').trim()) errors.push(`Plan ${number} : écris la phrase dite.`);
+    if (segment?.kind === 'face' && segment?.model === 'kling') errors.push(`Plan ${number} : Kling n’est pas encore branché, choisis Omni Flash.`);
     if (segment?.kind === 'image' && !String(segment?.imagePrompt || '').trim()) errors.push(`Plan ${number} : décris l’image à générer.`);
   });
 
@@ -140,7 +160,7 @@ export function planFaceClips(plan, durations, { strategy = 'single' } = {}) {
   const segments = Array.isArray(plan?.segments) ? plan.segments : [];
   const faces = segments
     .map((segment, index) => ({ segment, index }))
-    .filter((entry) => entry.segment.kind === 'face')
+    .filter((entry) => entry.segment.kind === 'face' && entry.segment.speech !== 'spoken')
     .map((entry) => ({ index: entry.index, duration: Number(durations?.[entry.index]) || estimateSegmentSeconds(entry.segment.say) }));
   if (!faces.length) return [];
 
@@ -173,6 +193,19 @@ export function planFaceClips(plan, durations, { strategy = 'single' } = {}) {
   });
 }
 
+/** Duree demandee au modele pour un plan PARLE : la phrase estimee plus une marge (le modele depasse parfois). */
+export function spokenClipSeconds(say) {
+  return clipSeconds(estimateSegmentSeconds(say) + BROLL_COST.spokenMarginSeconds);
+}
+
+/** Plans visage PARLES : un clip chacun (la parole ne se decoupe pas en tranches). [{ index, seconds }] */
+export function planSpokenClips(plan) {
+  return (Array.isArray(plan?.segments) ? plan.segments : [])
+    .map((segment, index) => ({ segment, index }))
+    .filter((entry) => entry.segment.kind === 'face' && entry.segment.speech === 'spoken')
+    .map((entry) => ({ index: entry.index, seconds: spokenClipSeconds(entry.segment.say) }));
+}
+
 /**
  * Cout indicatif d une video, avant de payer. `durations` facultatif (sinon estimees d apres les phrases).
  * Une image de depart est generee des qu il y a un plan visage.
@@ -181,18 +214,22 @@ export function estimateBrollCost(plan, { strategy = 'single', durations = null 
   const segments = Array.isArray(plan?.segments) ? plan.segments : [];
   const effective = segments.map((segment, index) => (durations?.[index] ? Number(durations[index]) : estimateSegmentSeconds(segment.say)));
   const clips = planFaceClips(plan, effective, { strategy });
+  const spoken = planSpokenClips(plan);
   const images = segments.filter((segment) => segment.kind === 'image').length;
 
-  const faceClips = clips.reduce((sum, clipInfo) => sum + clipInfo.seconds * BROLL_COST.faceClipPerSecond + BROLL_COST.faceClipFixed, 0);
-  const startImage = clips.length ? BROLL_COST.startImage : 0;
+  const price = (seconds) => seconds * BROLL_COST.faceClipPerSecond + BROLL_COST.faceClipFixed;
+  const faceClips = clips.reduce((sum, clipInfo) => sum + price(clipInfo.seconds), 0);
+  const spokenClips = spoken.reduce((sum, clipInfo) => sum + price(clipInfo.seconds), 0);
+  const startImage = clips.length || spoken.length ? BROLL_COST.startImage : 0;
   const imageCost = images * BROLL_COST.image;
   return {
     seconds: round2(effective.reduce((sum, value) => sum + value, 0)),
-    faceClipCount: clips.length,
-    faceClipSeconds: clips.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0),
+    faceClipCount: clips.length + spoken.length,
+    faceClipSeconds: clips.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0) + spoken.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0),
+    spokenCount: spoken.length,
     imageCount: images,
-    parts: { faceClips: round2(faceClips), startImage: round2(startImage), images: round2(imageCost) },
-    usd: round2(faceClips + startImage + imageCost),
+    parts: { faceClips: round2(faceClips + spokenClips), spokenClips: round2(spokenClips), startImage: round2(startImage), images: round2(imageCost) },
+    usd: round2(faceClips + spokenClips + startImage + imageCost),
   };
 }
 
@@ -203,7 +240,7 @@ export function starterBrollPlan({ hasFaceRef = true } = {}) {
     title: '',
     caption: '',
     segments: hasFaceRef
-      ? [{ kind: 'face', say: '', action: '' }, image('pan_right'), image('pan_down'), { kind: 'face', say: '', action: '' }]
+      ? [{ kind: 'face', say: '', action: '', speech: 'voiceover', model: 'omni' }, image('pan_right'), image('pan_down'), { kind: 'face', say: '', action: '', speech: 'voiceover', model: 'omni' }]
       : [image('pan_right'), image('pan_down'), image('zoom_out')],
   };
 }
