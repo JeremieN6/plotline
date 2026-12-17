@@ -936,7 +936,7 @@ export function injectSlideshow(html, scene) {
 export const BARE_SHOT_BOX = { x: 60, y: 420, w: 960, h: 1100 };
 export function bareShotHtml(scene, ctx) {
   const b = BARE_SHOT_BOX;
-  const img = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><img alt="" src="${ctx.illustrationUrl(scene.image)}" style="display:block;max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28)"></div>`;
+  const img = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><img alt="" src="${ctx.illustrationUrl(scene.image)}" style="display:block;max-width:100%;max-height:100%;object-fit:contain"></div>`;
   return fx(img, { x: b.x, y: b.y, w: b.w, h: b.h, enter: 'fade-in', fixedEnter: true, rot: 0, boil: 0, z: 1 });
 }
 

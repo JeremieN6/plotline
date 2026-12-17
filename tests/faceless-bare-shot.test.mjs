@@ -27,3 +27,9 @@ test('sans « capture seule », le rendu habituel est conservé', () => {
   const html = render('dashboard-bleu', '', { screen: 'computer', screenFrame: true });
   assert.ok(!html.includes('object-fit:contain;border-radius:20px'));
 });
+
+test('capture seule : aucun arrondi, ombre ni bordure sur l’image', () => {
+  const html = render('dashboard-bleu', 'bare');
+  const tag = html.match(/<img[^>]*object-fit:contain[^>]*>/)[0];
+  assert.ok(!/radius|shadow|border|outline|filter/.test(tag));
+});
