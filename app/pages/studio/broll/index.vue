@@ -100,7 +100,7 @@
               </div>
               <dl class="mt-2 space-y-1 text-sm text-ui-ink-2">
                 <div v-if="estimate.faceClipCount" class="flex justify-between gap-3">
-                  <dt>{{ estimate.faceClipCount }} clip(s) visage ({{ estimate.faceClipSeconds }} s) + image de départ</dt>
+                  <dt>{{ estimate.faceClipCount }} clip(s) visage<template v-if="estimate.spokenCount"> dont {{ estimate.spokenCount }} parlé(s)</template> ({{ estimate.faceClipSeconds }} s) + image de départ</dt>
                   <dd class="font-ui-mono">{{ (estimate.parts.faceClips + estimate.parts.startImage).toFixed(2) }} $</dd>
                 </div>
                 <div v-if="estimate.imageCount" class="flex justify-between gap-3">
@@ -113,6 +113,7 @@
                 </div>
               </dl>
               <p class="mt-2 text-xs text-ui-ink-muted">Durée estimée : {{ estimate.seconds.toFixed(0) }} s. Estimation indicative : la durée exacte dépend de la voix.</p>
+              <p v-if="estimate.spokenCount" class="mt-1 text-xs text-ui-ink-muted">La voix des plans parlés est celle du modèle vidéo (Omni Flash), différente de la voix ElevenLabs choisie : l’écart de voix peut s’entendre.</p>
             </div>
 
             <ul v-if="planErrors.length" class="list-disc space-y-1 pl-5 text-sm text-ui-danger-ink">
@@ -211,7 +212,8 @@ const strategyOptions = Object.entries(BROLL_FACE_STRATEGIES).map(([value, label
 const faceCount = computed(() => (plan.value?.segments || []).filter((segment) => segment.kind === 'face').length)
 const estimate = computed(() => estimateBrollCost(plan.value || { segments: [] }, { strategy: faceStrategy.value }))
 const planErrors = computed(() => (plan.value ? validateBrollPlan(plan.value, { hasFaceRef: hasFaceRef.value }) : []))
-const spokenChars = computed(() => spokenText(plan.value || {}).length)
+// Credits ElevenLabs : seules les phrases lues par la voix off comptent (un plan parle est dit par le modele video).
+const spokenChars = computed(() => (plan.value?.segments || []).filter((segment) => !(segment.kind === 'face' && segment.speech === 'spoken')).reduce((sum, segment) => sum + String(segment.say || '').length, 0))
 const elapsedLabel = computed(() => {
   const seconds = Math.max(0, Math.round((now.value - startedAt.value) / 1000))
   return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`

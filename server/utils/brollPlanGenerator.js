@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { describeFacelessPersona } from './facelessPlanGenerator.js';
 import {
-  BROLL_MAX_FACE_SEGMENTS, BROLL_MAX_IMAGE_SEGMENTS, BROLL_MAX_SAY, BROLL_MIN_SEGMENTS, BROLL_MOTIONS, SPEECH_CHARS_PER_SECOND, sanitizeBrollPlan,
+  BROLL_MAX_FACE_SEGMENTS, BROLL_MAX_IMAGE_SEGMENTS, BROLL_MAX_SAY, BROLL_MAX_SPOKEN_SEGMENTS, BROLL_MIN_SEGMENTS, BROLL_MOTIONS, SPEECH_CHARS_PER_SECOND, sanitizeBrollPlan,
 } from './brollPlan.js';
 import { TEXT_STYLE_PROMPT_LINES, stripDashPunctuation } from './textStyleRules.js';
 
@@ -23,7 +23,7 @@ export function buildBrollSystemPrompt({ persona = null, hasFaceRef = false } = 
     'Tu as deux roles : CHALLENGER l idee du createur, puis ECRIRE le plan de la video avec les moyens exacts de l outil.',
     '',
     'LES DEUX TYPES DE PLAN',
-    `- "face" : la persona regarde la camera, bouche fermee, camera FIXE, sans parler (la voix off est posee dessus). ${hasFaceRef ? `Au plus ${BROLL_MAX_FACE_SEGMENTS} plans visage. Une seule action simple et discrete par plan dans "action" (en anglais : raises one eyebrow, small shrug, slight smile, nods once). JAMAIS de zoom, de mouvement de camera ni de parole.` : 'AUCUN plan visage possible ici : la persona n a pas de fiche de reference. Ne propose que des plans image.'}`,
+    `- "face" : la persona est a l ecran, camera FIXE (jamais de zoom ni de mouvement de camera). ${hasFaceRef ? `Au plus ${BROLL_MAX_FACE_SEGMENTS} plans visage. DEUX facons, a marquer dans "speech" : "voiceover" (defaut : bouche fermee, la voix off est posee dessus ; "action" en anglais = ce qu elle fait, soit discret : raises one eyebrow, small shrug, slight smile, soit une VRAIE ACTION qui illustre le propos : chops an onion, drinks a coffee, writes in a notebook, stirs a pan) ou "spoken" (elle DIT la phrase face camera, avec la voix du modele video, DIFFERENTE de la voix off : a reserver aux moments forts, accroche ou conclusion, jamais plus de ${BROLL_MAX_SPOKEN_SEGMENTS}, phrase courte de 60 a 120 caracteres). Si le createur ne parle pas de persona qui parle a l ecran, mets "voiceover" partout. "model" : toujours "omni" (Kling n est pas disponible).` : 'AUCUN plan visage possible ici : la persona n a pas de fiche de reference. Ne propose que des plans image.'}`,
     `- "image" : une image generee, animee par un mouvement de camera simule. Au plus ${BROLL_MAX_IMAGE_SEGMENTS} images. "imagePrompt" en anglais, UNE phrase : un objet ou un decor concret et photographiable (ex. une planche de calendrier, un ordinateur ouvert sur une courbe, un carnet avec une ampoule). JAMAIS de personne, de visage, de texte, de chiffre ni de logo dans l image (le modele les dessine mal). "motion" au choix parmi : ${motions}. Choisis le mouvement qui sert l image : glissement horizontal pour une scene large, vertical pour une scene haute, zoom arriere pour reveler un ensemble ; varie d un plan a l autre.`,
     '',
     'REGLES DU MONTAGE',
@@ -42,7 +42,7 @@ export function buildBrollSystemPrompt({ persona = null, hasFaceRef = false } = 
     '- Tu ne remplis "questions" que si les repondre changerait vraiment le plan.',
     '',
     'FORMAT DE SORTIE : un objet JSON brut, sans markdown, de cette forme exacte :',
-    '{"verdict":"pret"|"a_preciser","strengths":[],"risks":[],"questions":[],"plan":{"title":"","caption":"","segments":[{"kind":"face","say":"","action":""},{"kind":"image","say":"","motion":"pan_right","imagePrompt":""}]}}',
+    '{"verdict":"pret"|"a_preciser","strengths":[],"risks":[],"questions":[],"plan":{"title":"","caption":"","segments":[{"kind":"face","say":"","action":"","speech":"voiceover","model":"omni"},{"kind":"image","say":"","motion":"pan_right","imagePrompt":""}]}}',
     personaText ? `\nPERSONA QUI PARLE (pour le ton des phrases) :\n${personaText}` : '',
   ].filter((line) => line !== '').join('\n');
 }
