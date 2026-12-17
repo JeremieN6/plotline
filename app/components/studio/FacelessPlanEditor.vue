@@ -180,6 +180,9 @@
           :scene-index="index"
           @imported="emit('imported', $event)"
         />
+        <UiField v-if="specOf(scene).kind === 'photo'" label="Présentation de l’image" :for-id="`plan-frame-${index}`" hint="« Capture seule » : l’image s’affiche entière, au centre, sans carte ni fenêtre autour (pour une capture qui a déjà sa propre fenêtre).">
+          <UiSelect :id="`plan-frame-${index}`" :model-value="scene.frame || ''" :options="FRAME_OPTIONS" @update:model-value="scene.frame = $event" />
+        </UiField>
         <UiField v-if="specOf(scene).toast" label="Type de notification" :for-id="`plan-tab-tone-${index}`" hint="Le petit encart sous la phrase (champ « Notification »).">
           <UiSelect :id="`plan-tab-tone-${index}`" :model-value="scene.tabTone || ''" :options="TOAST_OPTIONS" @update:model-value="scene.tabTone = $event" />
         </UiField>
@@ -414,6 +417,7 @@ const TOAST_OPTIONS = [
 ]
 
 // Defile d'images.
+const FRAME_OPTIONS = [{ value: '', label: 'Comme la DA (cadre, carte ou fenêtre)' }, { value: 'bare', label: 'Capture seule (centrée, sans cadre)' }]
 const transitions = computed(() => (props.transitionOptions.length ? props.transitionOptions : [{ value: 'fade', label: 'Fondu' }, { value: 'cut', label: 'Coupe franche' }, { value: 'zoom', label: 'Zoom' }, { value: 'wipe', label: 'Balayage' }]))
 // Logos de la bibliotheque : « Insérer un logo » ajoute le marqueur en fin de texte (a deplacer juste apres le mot qui le declenche).
 const logoChoices = computed(() => [{ value: '', label: 'Insérer un logo de la bibliothèque…' }, ...props.logoOptions])

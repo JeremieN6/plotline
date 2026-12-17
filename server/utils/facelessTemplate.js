@@ -932,6 +932,14 @@ export function injectSlideshow(html, scene) {
     + '<div aria-hidden="true" style="position:absolute;left:-4000px;top:0;width:2px;height:2px;overflow:hidden">' + preload + '</div>';
 }
 
+/** Capture seule : image entiere centree, jamais rognee ni plus grande que la zone libre (entre sous-titres haut et bas). */
+export const BARE_SHOT_BOX = { x: 60, y: 420, w: 960, h: 1100 };
+export function bareShotHtml(scene, ctx) {
+  const b = BARE_SHOT_BOX;
+  const img = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><img alt="" src="${ctx.illustrationUrl(scene.image)}" style="display:block;max-width:100%;max-height:100%;object-fit:contain;border-radius:20px;box-shadow:0 18px 50px rgba(0,0,0,.28)"></div>`;
+  return fx(img, { x: b.x, y: b.y, w: b.w, h: b.h, enter: 'fade-in', fixedEnter: true, rot: 0, boil: 0, z: 1 });
+}
+
 export function buildFacelessHtml(timeline, options = {}) {
   seedCounter = 1;
   const style = options.style || normalizeFacelessStyle({});
@@ -973,6 +981,10 @@ export function buildFacelessHtml(timeline, options = {}) {
   };
   let hasLabelCard = false;
   const scenesHtml = timeline.scenes.map((source) => {
+    // Capture seule : l image (qui contient deja sa propre fenetre) est posee au centre, sans carte, cadre ni appareil.
+    if (source.layout === 'photo' && source.frame === 'bare' && source.image && T.illustrations[source.image]) {
+      return section(source, bgFor(source), bareShotHtml(source, ctx), '');
+    }
     // L etiquette de produit n a son dessin que dans l Herbier : ailleurs, une carte commune garde tous les ingredients.
     if (source.layout === 'label' && style.template !== 'herbier') {
       hasLabelCard = true;

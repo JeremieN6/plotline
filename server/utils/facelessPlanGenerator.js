@@ -182,7 +182,7 @@ export function buildFacelessPlanSystemPrompt({ targetSeconds = 30, persona = nu
     '- Le texte a l ecran RESUME, il ne recopie pas la phrase : 2 a 8 mots par carte. Entoure 1 mot cle de **double asterisques** pour le surligner.',
     '- "emoji" : UN seul emoji pertinent, ou rien. Jamais d emoji dans text, title, word ou items.text (il a deja sa place).',
     ...avatarPromptLines(packEntries, noAvatarAtAll),
-    '- "image" (layout photo) : l id EXACT d une illustration disponible ; "frame" facultatif : "polaroid" ou "plain".',
+    '- "image" (layout photo) : l id EXACT d une illustration disponible ; "frame" facultatif : "polaroid", "plain" ou "bare" (capture seule, centree sans cadre : seulement si le createur le demande, ses captures contiennent deja leur fenetre).',
     '- "bg" : le fond de la scene, "main" (fond principal), "alt" (fond secondaire) ou "dark" (fond sombre). Varie les fonds toutes les 2 ou 3 scenes (jamais plus de 2 scenes "dark" d affilee).',
     '- "items" (layout list) : "at" = un mot EXACT du "say" de la scene, dans l ordre ou il est dit.',
     '- "sfx" : le montage ajoute AUTOMATIQUEMENT les sons d\'interface (une carte qui apparait, un element de liste, un tampon, un clic) : n\'en demande pas. Ne propose un bruitage que pour souligner le SENS d\'un mot (une erreur, un echec, de l\'argent, une bonne nouvelle, une idee), [{ "name": ..., "at": "mot exact" }]. Pas de musique de fond. Regles (le montage retire ce qui les enfreint) : une scene sur 3 au plus, un bruitage au plus par scene ; AUCUN bruitage dans une scene de moins de 2 secondes ; jamais sur le premier mot de la scene (donc "at" = un mot EXACT du "say" qui n\'est pas le premier, jamais 0) ; jamais deux fois le meme bruitage de suite ; sinon, aucun.',
@@ -376,7 +376,7 @@ export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illu
         newBudget.left -= 1;
       }
     }
-    scene.frame = ['polaroid', 'plain'].includes(raw?.frame) ? raw.frame : '';
+    scene.frame = ['polaroid', 'plain', 'bare'].includes(raw?.frame) ? raw.frame : '';
   }
 
   // Defile d images : 2 a 5 images du dossier, dans l ordre, chacune declenchee par un mot dit (la premiere des le debut).
@@ -391,7 +391,7 @@ export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illu
       .slice(0, scene.display === 'stack' ? LOGO_STACK_MAX_IMAGES : SLIDESHOW_MAX_IMAGES);
     scene.transition = Object.hasOwn(FACELESS_SLIDESHOW_TRANSITIONS, raw?.transition) ? raw.transition : 'fade';
     scene.imageSound = raw?.imageSound === 'none' ? 'none' : (Object.hasOwn(FACELESS_SFX, raw?.imageSound) ? raw.imageSound : '');
-    scene.frame = ['polaroid', 'plain'].includes(raw?.frame) ? raw.frame : '';
+    scene.frame = ['polaroid', 'plain', 'bare'].includes(raw?.frame) ? raw.frame : '';
     if (scene.images.length === 1) {
       layout = 'photo';
       scene.layout = 'photo';
