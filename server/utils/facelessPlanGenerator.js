@@ -14,6 +14,7 @@ import { buildPersonalityBrief } from './personalityBrief.js';
 import { findCatalogEntry } from '../data/facelessAvatarCatalog.js';
 import { ILLUSTRATION_KINDS, MAX_ILLUSTRATION_PROMPT, MAX_NEW_PER_VIDEO } from '../data/facelessIllustrations.js';
 import { countSpokenTokens, stripEmphasis } from './facelessTimeline.js';
+import { extractMontageNotes, montageNotesBlock, stripMontageNotes } from './montageNotes.js';
 import { AUDIO_TAGS, normalizeAudioTags, stripAudioTags } from './audioTags.js';
 import { findIllustrationByName, hasImageMarkers, hasTierMarkers, resolveImageMarkers, resolveTierMarkers } from './facelessMarkers.js';
 import { isLibraryLogoId, libraryLogoIdFor } from './facelessLogoLibrary.js';
@@ -25,6 +26,11 @@ import { sfxPaletteKey, sfxPaletteNames } from './facelessSfxPlan.js';
 
 const DEFAULT_MODEL = 'claude-sonnet-4-6';
 const MAX_TOKENS = 4096;
+
+/** Modele du plan de montage : `FACELESS_PLAN_MODEL`, sinon `ANTHROPIC_MODEL`, sinon le modele par defaut. */
+export function facelessPlanModel(env = process.env) {
+  return String(env.FACELESS_PLAN_MODEL || env.ANTHROPIC_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+}
 
 export const FACELESS_DURATIONS = [20, 30, 45, 60];
 // Debit observe d une voix ElevenLabs en francais : ~2,6 mots/s.
@@ -218,7 +224,7 @@ export function normalizeSourceText(value) {
 }
 
 /** Longueur maximale des directives de montage ecrites par le createur. */
-export const MAX_DIRECTION = 1500;
+export const MAX_DIRECTION = 6000;
 
 /** Pur : directives du createur (prioritaires sur tes habitudes) ajoutees a la demande. */
 export function directionBlock(direction) {
@@ -228,9 +234,16 @@ export function directionBlock(direction) {
 }
 
 export function buildFacelessPlanUserPrompt(idea, sourceText = '', direction = '') {
-  const cleanIdea = String(idea || '').trim();
-  const source = normalizeSourceText(sourceText).slice(0, MAX_SOURCE_TEXT);
-  if (!source) return [`Idee de la video :\n${cleanIdea}`, ...directionBlock(direction)].join('\n');
+  // Notes de montage `[montage : ...]` : retirees des textes, donnees a part comme consigne prioritaire.
+  const ideaPart = extractMontageNotes(idea);
+  const sourcePart = extractMontageNotes(normalizeSourceText(sourceText).slice(0, MAX_SOURCE_TEXT));
+  const directionPart = extractMontageNotes(direction);
+  const notes = [...ideaPart.notes, ...sourcePart.notes, ...directionPart.notes];
+  const noteLines = montageNotesBlock(notes);
+  const cleanIdea = ideaPart.text.trim();
+  const source = sourcePart.text;
+  direction = directionPart.text;
+  if (!source) return [`Idee de la video :\n${cleanIdea}`, ...directionBlock(direction), ...noteLines].join('\n');
 
   return [
     'Consigne de la video :',
@@ -248,6 +261,7 @@ export function buildFacelessPlanUserPrompt(idea, sourceText = '', direction = '
     '- Si le texte nuance sa position, garde la position et laisse tomber la nuance. Ne prete jamais a l auteur une opinion qu il n exprime pas, et n invente aucun fait absent du texte.',
     '- Termine par une invitation a lire la suite ou a reagir.',
     ...directionBlock(direction),
+    ...noteLines,
   ].join('\n');
 }
 
@@ -314,7 +328,7 @@ export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illu
 
   // Les balises de ton ne servent qu a la voix clonee : ailleurs elles seraient LUES a voix haute, on les retire.
   // Les **asterisques** servent au texte a l ecran : dans le texte dit ils finiraient dans les sous-titres.
-  const written = stripDashPunctuation(stripEmphasis(raw?.say));
+  const written = stripDashPunctuation(stripEmphasis(stripMontageNotes(raw?.say)));
   const spoken = allowTags ? normalizeAudioTags(written) : stripAudioTags(written);
   const say = allowTags ? normalizeAudioTags(clip(spoken, 400)) : clip(spoken, 320);
   if (!say) return null;
@@ -529,7 +543,7 @@ async function askClaudeForPlan({ system, userContent, captions, packIds, illust
   if (!createMessage && !key) throw new Error('ANTHROPIC_API_KEY non configuree');
 
   const request = {
-    model: String(process.env.ANTHROPIC_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL,
+    model: facelessPlanModel(),
     max_tokens: MAX_TOKENS,
     system,
     messages: [{ role: 'user', content: userContent }],

@@ -184,7 +184,7 @@
             for-id="faceless-direction"
             hint="Tu as le dernier mot. Ex. : « accroche agressive, prends position », « fond sombre sur le chiffre », « avatar étonné à la conclusion », « jamais de ton mou »."
           >
-            <UiTextarea id="faceless-direction" v-model="direction" :rows="3" :maxlength="1500" placeholder="Ce que Claude doit respecter, avant même d’écrire le plan." />
+            <UiTextarea id="faceless-direction" v-model="direction" :rows="5" :maxlength="6000" placeholder="Ce que Claude doit respecter, avant même d’écrire le plan. Tu peux aussi écrire des notes de montage jamais affichées dans ton texte : [montage : fond sombre ici]." />
           </UiField>
 
           <div v-if="profileId" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
