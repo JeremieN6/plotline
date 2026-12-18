@@ -8,6 +8,7 @@
           ? (lockSpoken ? 'Ta voix est ton enregistrement : le texte dit est verrouillé, seule la mise en scène change.' : 'Ce sont les scènes exactes de la version actuelle. Si le texte dit ne change pas, la même voix est réutilisée (gratuit) ; sinon la voix est régénérée.')
           : 'Rien n’est encore dépensé en voix ni en montage.' }} Pour chaque scène, choisis « Ce qui s’affiche » : les champs proposés dessous
         sont exactement ceux que cette mise en page lit. Tu peux aussi demander à Claude de réviser tout le plan. Ce que tu as écrit à la main est conservé.
+        Pour montrer un logo quand un mot est dit : écris <span class="font-ui-mono">[logo : Nom]</span> juste après ce mot (jamais lu à voix haute).
       </p>
     </header>
 
@@ -46,13 +47,27 @@
       <template v-else>Tu ne peux plus ajouter de scène. Pour en ajouter une, fusionne deux scènes existantes.</template>
     </UiAlert>
 
+    <div class="flex items-center justify-between gap-2">
+      <p class="text-xs text-ui-ink-muted">{{ plan.scenes.length }} scènes. Clique sur une scène pour la déplier.</p>
+      <UiButton variant="ghost" size="sm" @click="setAllScenes(!allOpen)">{{ allOpen ? 'Tout replier' : 'Tout déplier' }}</UiButton>
+    </div>
+
     <ol class="space-y-3">
       <li v-for="(scene, index) in plan.scenes" :key="index" class="space-y-3 rounded-ui-card border border-ui-line p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <p class="text-sm font-semibold text-ui-ink">
-            Scène {{ index + 1 }}
-            <span class="font-ui-mono text-xs font-medium text-ui-ink-muted">~{{ wordsOf(scene.say) }} mots · ~{{ secondsOf(scene.say) }} s</span>
-          </p>
+          <button
+            type="button"
+            class="flex min-w-0 flex-1 items-center gap-2 rounded-ui-ctl py-1 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
+            :aria-expanded="isOpen(index) ? 'true' : 'false'"
+            :aria-controls="`plan-scene-${index}`"
+            @click="toggleScene(index)"
+          >
+            <svg class="h-4 w-4 shrink-0 text-ui-ink-muted transition-transform" :class="isOpen(index) ? 'rotate-0' : '-rotate-90'" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span class="shrink-0 text-sm font-semibold text-ui-ink">Scène {{ index + 1 }}</span>
+            <span class="shrink-0 font-ui-mono text-xs font-medium text-ui-ink-muted">~{{ wordsOf(scene.say) }} mots · ~{{ secondsOf(scene.say) }} s</span>
+            <span v-if="!isOpen(index)" class="min-w-0 truncate text-xs text-ui-ink-2">{{ layoutLabelOf(scene) }} · {{ summaryOf(scene) }}</span>
+            <UiBadge v-if="!isOpen(index) && problemOf(scene)" status="pending">À compléter</UiBadge>
+          </button>
           <div class="flex items-center gap-1">
             <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="lockSpoken || index === 0" aria-label="Monter la scène" @click="move(index, -1)">↑</button>
             <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="lockSpoken || index === plan.scenes.length - 1" aria-label="Descendre la scène" @click="move(index, 1)">↓</button>
@@ -64,6 +79,8 @@
           </div>
         </div>
 
+        <template v-if="isOpen(index)">
+        <div :id="`plan-scene-${index}`" class="hidden" aria-hidden="true" />
         <div v-if="previews[index]?.image || previews[index]?.error" class="flex items-start gap-3 rounded-ui-ctl border border-ui-line-soft bg-ui-subtle p-3">
           <img v-if="previews[index].image" :src="previews[index].image" class="w-40 shrink-0 rounded-ui-tag border border-ui-line" alt="Aperçu de la scène">
           <div class="min-w-0 flex-1 space-y-1">
@@ -78,7 +95,7 @@
           </div>
         </div>
 
-        <UiField label="Ce que dit la voix" :for-id="`plan-say-${index}`" :hint="(clone ? 'Avec les balises de ton entre crochets si tu en veux. ' : '') + 'Pour montrer un logo du dossier quand un mot est dit : écris [logo : Nom] juste après ce mot (pas lu à voix haute).'">
+        <UiField label="Ce que dit la voix" :for-id="`plan-say-${index}`" :hint="clone ? 'Avec les balises de ton entre crochets si tu en veux.' : ''">
           <UiTextarea :id="`plan-say-${index}`" v-model="scene.say" :rows="2" :maxlength="400" :readonly="lockSpoken" @focus="focused = index" />
           <div v-if="!lockSpoken && logoChoices.length > 1" class="mt-2 max-w-xs">
             <UiSelect :id="`plan-logo-${index}`" :model-value="''" :options="logoChoices" aria-label="Insérer un logo dans le texte dit" @update:model-value="(name) => insertLogo(scene, name)" />
@@ -86,12 +103,26 @@
         </UiField>
 
         <div class="grid gap-3 sm:grid-cols-2">
-          <UiField label="Ce qui s’affiche" :for-id="`plan-layout-${index}`" hint="Change les champs proposés juste dessous.">
+          <UiField label="Ce qui s’affiche" :for-id="`plan-layout-${index}`">
             <UiSelect :id="`plan-layout-${index}`" v-model="scene.layout" :options="layoutOptions(scene)" />
           </UiField>
           <UiField label="Fond" :for-id="`plan-bg-${index}`">
             <UiSelect :id="`plan-bg-${index}`" v-model="scene.bg" :options="BG_OPTIONS" />
           </UiField>
+        </div>
+
+        <div v-if="specOf(scene).kind === 'photo'" class="space-y-2">
+          <StudioFacelessImagePicker
+            v-model="scene.image"
+            :profile-id="profileId"
+            :illustrations="illustrations"
+            :scene-index="index"
+            @imported="emit('imported', $event)"
+          />
+          <div>
+            <UiSwitch :model-value="scene.frame === 'bare'" label="Capture seule, sans cadre autour" @update:model-value="scene.frame = $event ? 'bare' : ''" />
+            <p class="ml-14 text-xs text-ui-ink-muted">Pour une capture qui a déjà sa propre fenêtre.</p>
+          </div>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
@@ -172,17 +203,6 @@
           <UiButton variant="secondary" size="sm" :disabled="(scene.series || []).length >= specOf(scene).series.max" @click="addRow(scene, 'series', specOf(scene).series.max)">+ Point</UiButton>
         </div>
 
-        <StudioFacelessImagePicker
-          v-if="specOf(scene).kind === 'photo'"
-          v-model="scene.image"
-          :profile-id="profileId"
-          :illustrations="illustrations"
-          :scene-index="index"
-          @imported="emit('imported', $event)"
-        />
-        <UiField v-if="specOf(scene).kind === 'photo'" label="Présentation de l’image" :for-id="`plan-frame-${index}`" hint="« Capture seule » : l’image s’affiche entière, au centre, sans carte ni fenêtre autour (pour une capture qui a déjà sa propre fenêtre).">
-          <UiSelect :id="`plan-frame-${index}`" :model-value="scene.frame || ''" :options="FRAME_OPTIONS" @update:model-value="scene.frame = $event" />
-        </UiField>
         <UiField v-if="specOf(scene).toast" label="Type de notification" :for-id="`plan-tab-tone-${index}`" hint="Le petit encart sous la phrase (champ « Notification »).">
           <UiSelect :id="`plan-tab-tone-${index}`" :model-value="scene.tabTone || ''" :options="TOAST_OPTIONS" @update:model-value="scene.tabTone = $event" />
         </UiField>
@@ -285,6 +305,7 @@
           <p class="text-xs leading-5 text-ui-ink-muted">Rangée de tête en premier. Chaque logo entre au mot que tu dis (« Stripe »…) et glisse vers sa rangée ; sans mot, les logos entrent à intervalles réguliers. Les logos viennent du dossier de la persona ou de la bibliothèque : l’ordre est le tien, rien n’est inventé. Raccourci : écris [classe : Stripe -> S] dans « Ce que dit la voix », juste après le mot, pour placer Stripe dans la rangée S (converti au lancement ; jamais lu à voix haute).</p>
         </div>
         <UiAlert v-if="problemOf(scene)" tone="info">{{ problemOf(scene) }}</UiAlert>
+        </template>
       </li>
     </ol>
 
@@ -360,6 +381,27 @@ const plan = computed(() => props.modelValue)
 const instruction = ref('')
 const focused = ref(0)
 
+// Scenes repliables : seule la premiere est ouverte au depart (les autres montrent une ligne de resume).
+const openScenes = ref(new Set([0]))
+const isOpen = (index) => openScenes.value.has(index)
+function toggleScene(index) {
+  const next = new Set(openScenes.value)
+  if (next.has(index)) next.delete(index)
+  else next.add(index)
+  openScenes.value = next
+}
+function setAllScenes(open) {
+  openScenes.value = open ? new Set(plan.value.scenes.map((_, i) => i)) : new Set()
+}
+const allOpen = computed(() => plan.value.scenes.length > 0 && plan.value.scenes.every((_, i) => openScenes.value.has(i)))
+function layoutLabelOf(scene) {
+  return (layoutOptions(scene).find((option) => option.value === scene.layout) || {}).label || ''
+}
+function summaryOf(scene) {
+  const text = String(scene.say || '').replace(TAG, '').replace(/\s+/g, ' ').trim()
+  return text ? (text.length > 90 ? `${text.slice(0, 90)}…` : text) : 'Texte dit à écrire'
+}
+
 const WORDS_PER_SECOND = 2.6
 const TAG = /\[[^\]\n]{1,24}\]/g
 
@@ -417,7 +459,6 @@ const TOAST_OPTIONS = [
 ]
 
 // Defile d'images.
-const FRAME_OPTIONS = [{ value: '', label: 'Comme la DA (cadre, carte ou fenêtre)' }, { value: 'bare', label: 'Capture seule (centrée, sans cadre)' }]
 const transitions = computed(() => (props.transitionOptions.length ? props.transitionOptions : [{ value: 'fade', label: 'Fondu' }, { value: 'cut', label: 'Coupe franche' }, { value: 'zoom', label: 'Zoom' }, { value: 'wipe', label: 'Balayage' }]))
 // Logos de la bibliotheque : « Insérer un logo » ajoute le marqueur en fin de texte (a deplacer juste apres le mot qui le declenche).
 const logoChoices = computed(() => [{ value: '', label: 'Insérer un logo de la bibliothèque…' }, ...props.logoOptions])
@@ -523,16 +564,25 @@ function move(index, delta) {
   const target = index + delta
   if (target < 0 || target >= scenes.length) return
   ;[scenes[index], scenes[target]] = [scenes[target], scenes[index]]
+  const next = new Set(openScenes.value)
+  const a = next.has(index)
+  const b = next.has(target)
+  next.delete(index); next.delete(target)
+  if (a) next.add(target)
+  if (b) next.add(index)
+  openScenes.value = next
   previews.value = {}
 }
 function addAfter(index) {
   plan.value.scenes.splice(index + 1, 0, blankScene())
+  openScenes.value = new Set([...openScenes.value].map((i) => (i > index ? i + 1 : i)).concat(index + 1))
   previews.value = {}
   focused.value = index + 1
 }
 function remove(index) {
   if (plan.value.scenes.length <= 2) return
   plan.value.scenes.splice(index, 1)
+  openScenes.value = new Set([...openScenes.value].filter((i) => i !== index).map((i) => (i > index ? i - 1 : i)))
   previews.value = {}
 }
 

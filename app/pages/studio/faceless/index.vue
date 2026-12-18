@@ -16,7 +16,7 @@
 
         <div class="space-y-5">
           <UiField
-            label="1. Ton idée"
+            label="Ton idée"
             for-id="faceless-idea"
             hint="Le sujet, l’angle, ce qu’il faut absolument dire. Claude écrit le script et le montage."
           >
@@ -130,7 +130,7 @@
 
           <div class="grid gap-4 sm:grid-cols-2">
             <div>
-              <UiField label="2. Persona (optionnel)" for-id="faceless-profile" hint="Donne son ton et son public au script, et range la vidéo chez elle.">
+              <UiField label="Persona (optionnel)" for-id="faceless-profile" hint="Donne son ton et son public au script, et range la vidéo chez elle.">
                 <UiSelect id="faceless-profile" v-model="profileId" :options="profileOptions" />
               </UiField>
               <p v-if="!profileId" class="mt-2 text-xs text-ui-ink-muted">
@@ -161,11 +161,11 @@
               </div>
             </div>
 
-            <UiField v-if="voiceMode === 'synth'" label="3. Voix" for-id="faceless-voice" hint="Voix ElevenLabs qui parlent français.">
+            <UiField v-if="voiceMode === 'synth'" label="Voix" for-id="faceless-voice" hint="Voix ElevenLabs qui parlent français.">
               <UiSelect id="faceless-voice" v-model="voiceId" :options="voiceOptions" />
             </UiField>
 
-            <UiField v-if="voiceMode !== 'own'" label="4. Durée visée" for-id="faceless-duration">
+            <UiField v-if="voiceMode !== 'own'" label="Durée visée" for-id="faceless-duration">
               <UiSelect id="faceless-duration" :model-value="durationSeconds" :options="durationOptions" @update:model-value="durationSeconds = Number($event)" />
             </UiField>
 
@@ -189,7 +189,7 @@
 
           <div v-if="profileId" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
             <UiField
-              label="5. Illustrations"
+              label="Illustrations"
               for-id="faceless-new-images"
               :hint="`Le dossier de la persona contient ${styleInfo?.illustrationCount || 0} illustration(s) : Claude les utilise quand elles servent le propos (gratuit).`"
             >
@@ -204,25 +204,37 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-3 border-t border-ui-line-soft pt-4">
-            <UiButton variant="primary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
-              {{ polling ? 'Montage en cours…' : (voiceMode === 'own' ? 'Monter avec ma voix' : 'Générer la vidéo') }}
-            </UiButton>
-            <UiButton v-if="voiceMode !== 'own' && !plan" variant="secondary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
-              {{ planLoading ? 'Claude écrit le plan…' : 'Préparer le plan à relire' }}
-            </UiButton>
-            <UiMenu
-              v-if="voiceMode !== 'own'"
-              :items="otherActions"
-              label="Autres actions"
-              align="left"
-              trigger-class="inline-flex h-11 items-center gap-2 rounded-ui-ctl border border-ui-line-input bg-ui-surface px-4 text-sm font-semibold text-ui-ink hover:bg-ui-subtle"
-              @select="onOtherAction"
-            >
-              <template #trigger>
-                Autres actions
-                <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </template>
-            </UiMenu>
+            <template v-if="voiceMode === 'own'">
+              <UiButton variant="primary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
+                {{ polling ? 'Montage en cours…' : 'Monter avec ma voix' }}
+              </UiButton>
+            </template>
+            <template v-else>
+              <UiButton v-if="!plan" variant="primary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
+                {{ planLoading ? 'Claude écrit le plan…' : 'Préparer le plan à relire' }}
+              </UiButton>
+              <UiButton variant="secondary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
+                {{ polling ? 'Montage en cours…' : 'Générer la vidéo directement' }}
+              </UiButton>
+              <UiButton v-if="!plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan()">
+                Écrire le plan moi-même
+              </UiButton>
+              <UiMenu
+                :items="otherActions"
+                label="Autres actions"
+                align="left"
+                trigger-class="inline-flex h-11 items-center gap-2 rounded-ui-ctl px-3 text-sm font-semibold text-ui-ink-2 hover:bg-ui-subtle"
+                @select="onOtherAction"
+              >
+                <template #trigger>
+                  Plus
+                  <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </template>
+              </UiMenu>
+            </template>
+            <p v-if="!canGenerate && !polling && !planLoading" class="basis-full text-xs text-ui-ink-muted">
+              {{ voiceMode === 'own' ? 'Choisis d’abord ton enregistrement pour activer le montage.' : 'Écris d’abord ton idée (ou colle un texte source) pour activer ces boutons.' }}
+            </p>
             <p class="text-xs text-ui-ink-muted">
               {{ voiceMode === 'own' ? 'Environ 2 à 4 minutes (transcription, nettoyage, montage).' : 'Environ 1 à 3 minutes.' }}
               Tu peux quitter la page : la vidéo arrive dans Mes créations.
@@ -670,7 +682,6 @@ function commonBody() {
 
 const adviceOpen = ref(false)
 const otherActions = computed(() => [
-  { key: 'blank', label: 'Écrire le plan moi-même', hint: 'plan vide', disabled: Boolean(plan.value) || polling.value || planLoading.value },
   { key: 'tier', label: 'Trame « classement »', hint: 'tier list', disabled: Boolean(plan.value) || polling.value || planLoading.value },
   { separator: true, key: 'sep' },
   { key: 'advice', label: 'Avis de Claude', hint: 'panneau' },
