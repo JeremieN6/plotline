@@ -1,9 +1,8 @@
 <template>
   <div class="font-ui">
     <header>
-      <NuxtLink to="/studio" class="text-xs font-semibold text-ui-accent hover:underline">← Studio</NuxtLink>
-      <p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ui-accent">Studio</p>
-      <h1 class="mt-1 text-2xl font-bold tracking-[-0.01em] text-ui-ink">Vidéo B-roll</h1>
+      <StudioFormatBar class="mb-4" />
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Vidéo B-roll</h1>
       <p class="mt-2 max-w-3xl text-sm leading-6 text-ui-ink-2">
         Une voix off posée sur un montage court : ta persona face caméra (caméra fixe, jamais de zoom) et des images animées qui illustrent ce qui est dit.
         Claude challenge ton idée, écrit le plan, et tu le corriges avant de payer quoi que ce soit.

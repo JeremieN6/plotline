@@ -1,9 +1,8 @@
 <template>
   <div class="space-y-6 font-ui">
     <header class="rounded-ui-card border border-ui-line bg-ui-surface p-5">
-      <NuxtLink v-if="format" to="/studio" class="text-xs font-semibold text-ui-accent hover:underline">← Studio</NuxtLink>
-      <p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ui-accent">Studio</p>
-      <h1 class="mt-1 text-2xl font-bold tracking-[-0.01em] text-ui-ink">{{ title || 'Studio' }}</h1>
+      <StudioFormatBar v-if="format" class="mb-4" />
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">{{ title || 'Studio' }}</h1>
       <p class="mt-2 text-sm text-ui-ink-2">{{ description || 'Crée rapidement des visuels et vidéos pour ton activité.' }}</p>
     </header>
 

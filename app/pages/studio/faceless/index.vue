@@ -1,9 +1,8 @@
 <template>
   <div class="font-ui">
     <header>
-      <NuxtLink to="/studio" class="text-xs font-semibold text-ui-accent hover:underline">← Studio</NuxtLink>
-      <p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ui-accent">Studio</p>
-      <h1 class="mt-1 text-2xl font-bold tracking-[-0.01em] text-ui-ink">Vidéo faceless</h1>
+      <StudioFormatBar class="mb-4" />
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Vidéo faceless</h1>
       <p class="mt-2 max-w-3xl text-sm leading-6 text-ui-ink-2">
         Une voix off, un avatar qui réagit et des cartes animées, dans la direction artistique de ta persona.
         Montage fait par du code : aucun modèle de génération vidéo, seulement quelques centimes de texte et de voix.
@@ -477,8 +476,8 @@ const voices = computed(() => options.value?.voices || [])
 const cloneVoiceOptions = computed(() => (options.value?.cloneVoices || []).map((voice) => ({ value: voice.id, label: voice.name })))
 // « Ma voix clonee » n existe que si le compte ElevenLabs en a une ET que l utilisateur en est le proprietaire (le serveur ne l envoie qu a lui).
 const voiceModes = computed(() => [
-  { value: 'synth', label: 'Voix de synthèse (Claude écrit le script)' },
-  ...(cloneVoiceOptions.value.length ? [{ value: 'clone', label: 'Ma voix clonée (tons dirigés)' }] : []),
+  { value: 'synth', label: 'Voix de synthèse' },
+  ...(cloneVoiceOptions.value.length ? [{ value: 'clone', label: 'Voix clonée' }] : []),
   { value: 'own', label: 'Ma propre voix' },
 ])
 const durations = computed(() => options.value?.durations || [20, 30, 45, 60])
