@@ -569,8 +569,10 @@ function buildRuntime(fontFamilies, extraLoads = []) {
     el.style.clipPath = clip;
   }
 
-  function place(el, local, t, dur) {
+  function place(el, local, t, dur, first) {
     const at = +el.dataset.at, until = el.dataset.until != null ? +el.dataset.until : Infinity;
+    // Premiere image de la video : ce qui entre dans la premiere fraction de seconde est deja en place (jamais d ecran vide).
+    if (first && at <= 0.35 && until > 0.1) local = Math.max(local, Math.min(1, until - 0.05));
     // Un mot dans une fenetre encore cachee reste cache.
     const host = el.classList.contains('wd') ? el.parentElement.closest('.fx') : null;
     if (local < at || local >= until || (host && host.style.visibility === 'hidden')) { el.style.visibility = 'hidden'; return; }
@@ -610,7 +612,7 @@ function buildRuntime(fontFamilies, extraLoads = []) {
       // (arrondir t lui-meme laissait une image vide a chaque changement).
       const local = smooth ? (t - sc.start) : Math.floor((t - sc.start) * 12 + 1e-6) / 12;
       const dur = sc.end - sc.start;
-      el.querySelectorAll('.fx, .wd').forEach((f) => place(f, local, t, dur));
+      el.querySelectorAll('.fx, .wd').forEach((f) => place(f, local, t, dur, data.firstFrame && i === 0));
       // Ligne active (liste) : sa couleur passe a la dominante en 0,2 s, jusqu a la ligne suivante.
       el.querySelectorAll('[data-hl-from]').forEach((r) => {
         const from = +r.dataset.hlFrom, until = r.dataset.hlUntil != null ? +r.dataset.hlUntil : Infinity;
@@ -937,9 +939,12 @@ export function injectSlideshow(html, scene) {
 /** Capture seule : image entiere centree, jamais rognee ni plus grande que la zone libre (entre sous-titres haut et bas). */
 export const BARE_SHOT_BOX = { x: 60, y: 420, w: 960, h: 1100 };
 export function bareShotHtml(scene, ctx) {
-  const b = BARE_SHOT_BOX;
+  // L avatar de la persona reste la, devant la capture, en bas a droite : la capture cede un peu de hauteur pour ne pas etre masquee.
+  const withAvatar = !T.noAvatar && !scene.avatar?.hidden;
+  const b = withAvatar ? { ...BARE_SHOT_BOX, h: 880 } : BARE_SHOT_BOX;
   const img = `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"><img alt="" src="${ctx.illustrationUrl(scene.image)}" style="display:block;max-width:100%;max-height:100%;object-fit:contain"></div>`;
-  return fx(img, { x: b.x, y: b.y, w: b.w, h: b.h, enter: 'shot-in', fixedEnter: true, rot: 0, boil: 0, z: 1 });
+  return fx(img, { x: b.x, y: b.y, w: b.w, h: b.h, enter: 'shot-in', fixedEnter: true, rot: 0, boil: 0, z: 1 })
+    + (withAvatar ? avatarBlock(scene, { pos: 'photo-low', mode: 'head' }) : '');
 }
 
 export function buildFacelessHtml(timeline, options = {}) {
@@ -1004,6 +1009,7 @@ export function buildFacelessHtml(timeline, options = {}) {
   const top = style.captions.position === 'top';
   const runtimeData = {
     motion: style.motion,
+    firstFrame: options.opening !== false,
     capWrap: Boolean(engine?.capWrap),
     capPos: top ? 'top' : 'bottom',
     capOn: timeline.scenes.some((s) => (s.captionChunks || []).length > 0),

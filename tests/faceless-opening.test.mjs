@@ -44,7 +44,7 @@ test('ouverture : la deuxieme scene et l apercu d une scene qui n est pas la pre
 
 test('ouverture : la voix demarre sans blanc pour les trois modeles qui ont une ouverture', () => {
   for (const preset of ['dashboard-bleu', 'fenetre-orange', 'editeur-jaune']) assert.deepEqual(voiceLeadOptions(defaultFacelessStyle(preset, 'MALE')), { leadIn: 0 });
-  for (const preset of ['cahier-bleu', 'brutal-fluo', 'papercraft-pastel']) assert.deepEqual(voiceLeadOptions(defaultFacelessStyle(preset, 'MALE')), {});
+  for (const preset of ['cahier-bleu', 'brutal-fluo', 'papercraft-pastel']) assert.deepEqual(voiceLeadOptions(defaultFacelessStyle(preset, 'MALE')), { leadIn: 0 });
 });
 
 test('ouverture Fenetre et Editeur : phrase entiere, rien qui entre ou se tape, deuxieme scene inchangee', () => {

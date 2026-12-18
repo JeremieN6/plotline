@@ -39,3 +39,19 @@ test('capture seule : petite animation d’apparition (fondu + léger zoom)', ()
   assert.ok(html.includes('data-enter="shot-in"'));
   assert.ok(html.includes("'shot-in'"));
 });
+
+test('capture seule : l’avatar reste affiché devant la capture (sauf s’il est masqué ou absent de la DA)', () => {
+  const withAvatar = (extra, over = {}) => buildFacelessHtml(
+    { duration: 3, scenes: [{ ...scene('bare'), ...over }], captions: [], sfx: [] },
+    { style: { ...defaultFacelessStyle('dashboard-bleu', 'MALE'), ...extra }, illustrations },
+  );
+  const svg = { avatar: { ...defaultFacelessStyle('dashboard-bleu', 'MALE').avatar, kind: 'svg' } };
+  assert.ok(withAvatar(svg).includes('class="avatar'));
+  assert.ok(!withAvatar(svg, { avatar: { hidden: true } }).includes('class="avatar'));
+  assert.ok(!render('dashboard-bleu', 'bare').includes('class="avatar'));
+});
+
+test('première image : les éléments qui entrent tout de suite sont déjà en place', () => {
+  const html = render('papercraft', 'bare');
+  assert.ok(html.includes('"firstFrame":true'));
+});
