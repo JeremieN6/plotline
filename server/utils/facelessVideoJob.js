@@ -17,7 +17,6 @@ import { updateProfileStyle } from './facelessStyleStore.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
 import { buildFacelessHtml } from './facelessTemplate.js';
 import { layoutFacelessTimelineFromTrack } from './facelessTimeline.js';
-import { OPENING_TEMPLATES } from './facelessOpening.js';
 import { normalizeErrorMessage, saveGeneratedVideoBuffer } from './videoGeneration.js';
 
 /**
@@ -136,9 +135,10 @@ export function makeIllustrationGenerator({ prisma, userId, persona, style, conc
   };
 }
 
-/** Pur : avec une ouverture, la voix demarre sans blanc (la premiere seconde decide si l on reste) ; ailleurs, reglage d origine. */
+/** Pur : la voix demarre sans blanc, quelle que soit la DA (la premiere seconde decide si l on reste). */
 export function voiceLeadOptions(style) {
-  return OPENING_TEMPLATES.includes(style?.template) ? { leadIn: 0 } : {};
+  // Toutes les DA ouvrent sur une image deja pleine : la voix demarre donc sans blanc partout.
+  return { leadIn: 0 };
 }
 
 /**
