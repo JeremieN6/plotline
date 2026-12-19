@@ -125,6 +125,9 @@
         <UiButton variant="primary" size="sm" :disabled="!selectedPendingCount" @click="validateSelected">
           Valider{{ selectedPendingCount ? ` (${selectedPendingCount})` : '' }}
         </UiButton>
+        <UiButton size="sm" :disabled="!selectedSchedulable.length" :title="selectedSchedulable.length ? undefined : 'Sélectionne des contenus validés (hors carrousel)'" @click="askScheduleSelected">
+          Planifier{{ selectedSchedulable.length ? ` (${selectedSchedulable.length})` : '' }}
+        </UiButton>
         <UiButton variant="danger" size="sm" @click="deleteSelected">Supprimer</UiButton>
         <UiButton variant="ghost" size="sm" @click="selectedIds = new Set()">Annuler la sélection</UiButton>
       </div>
@@ -162,6 +165,7 @@
     <ContentScheduleDialog
       :open="scheduleDialog.open"
       :loading="scheduleDialog.loading"
+      :count="scheduleDialog.items.length || 1"
       :initial="scheduleDialog.item?.scheduledAt || ''"
       :initial-auto="scheduleDialog.item?.scheduledAt ? scheduleDialog.item.autoPublish === true : Boolean(selectedInfluencer?.autoPublish)"
       :error="scheduleDialog.error"
@@ -308,6 +312,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { spreadSlots } from '~/utils/calendarGrid'
 import { formatShortDate } from '~/utils/formatDate'
 import { formatPlatforms, readManualPublication } from '~/utils/manualPlatforms'
 import { autoPublishBlockReason, needsConfirmation, manualPublishDefaults, plannedPlatformsOf, cardStateOf, countByTab, filterAndSort, isPublicationFailure } from '~/utils/contentCards'
@@ -428,12 +433,13 @@ function carouselSlidesOf(item) {
 }
 
 const counts = computed(() => countByTab(cards.value))
+// Un onglet vide est grisé et ne se choisit pas (sauf « Tout » et l onglet déjà ouvert).
 const tabOptions = computed(() => [
   { value: 'ALL', label: `Tout ${counts.value.ALL}` },
   { value: 'PENDING', label: `En attente ${counts.value.PENDING}` },
   { value: 'VALIDATED', label: `Validé ${counts.value.VALIDATED}` },
   { value: 'PUBLISHED', label: `Publié ${counts.value.PUBLISHED}` },
-])
+].map((option) => ({ ...option, disabled: option.value !== 'ALL' && option.value !== activeTab.value && !counts.value[option.value] })))
 const visibleContents = computed(() => filterAndSort(cards.value, { tab: activeTab.value, types: typeFilter.value, sort: sortOrder.value }))
 
 const emptyStateLabel = computed(() => {
@@ -844,12 +850,24 @@ async function confirmPublish(text) {
 }
 
 // ---- Planification ----------------------------------------------------------------------------------------------
-const scheduleDialog = reactive({ open: false, loading: false, item: null, error: '' })
+const scheduleDialog = reactive({ open: false, loading: false, item: null, items: [], error: '' })
 // Planifier est bloque quand la publication automatique echouerait forcement (Instagram non connecte, contenu TikTok).
 const scheduleBlockReason = computed(() => (scheduleDialog.item ? autoPublishBlockReason(scheduleDialog.item, selectedInfluencer.value) : ''))
+// Selection multiple : seuls les contenus valides (hors carrousel : sa planification se fait slide par slide) se planifient.
+const selectedSchedulable = computed(() => selectedItems.value.filter((item) => cardStateOf(item) === 'validated' && !String(item.carouselId || '').trim()))
+
+function askScheduleSelected() {
+  const items = selectedSchedulable.value
+  if (!items.length) return
+  scheduleDialog.item = items[0]
+  scheduleDialog.items = items.length > 1 ? [...items] : []
+  scheduleDialog.error = ''
+  scheduleDialog.open = true
+}
 
 function askSchedule(item) {
   scheduleDialog.item = item
+  scheduleDialog.items = []
   scheduleDialog.error = ''
   scheduleDialog.open = true
 }
@@ -859,6 +877,10 @@ async function confirmSchedule(iso, auto, platforms) {
   if (!item || scheduleDialog.loading) return
   scheduleDialog.loading = true
   scheduleDialog.error = ''
+  if (scheduleDialog.items.length > 1) {
+    await confirmScheduleMany(iso, auto, platforms)
+    return
+  }
   try {
     await $fetch(`/api/content/${item.id}/schedule`, { method: 'PATCH', body: { scheduledAt: iso, autoPublish: auto === true, platforms } })
     scheduleDialog.open = false
@@ -872,6 +894,37 @@ async function confirmSchedule(iso, auto, platforms) {
     scheduleDialog.error = errorMessageOf(err, 'La planification a échoué.')
   } finally {
     scheduleDialog.loading = false
+  }
+}
+
+// Plusieurs contenus d un coup : le premier a l heure choisie, puis un toutes les 3 h (spreadSlots, comme le calendrier).
+async function confirmScheduleMany(iso, auto, platforms) {
+  const items = [...scheduleDialog.items]
+  const start = new Date(iso)
+  const hhmm = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`
+  const slots = spreadSlots(start, hhmm, items.length)
+  let done = 0
+  try {
+    for (let i = 0; i < items.length; i += 1) {
+      await $fetch(`/api/content/${items[i].id}/schedule`, {
+        method: 'PATCH',
+        body: { scheduledAt: slots[i].toISOString(), autoPublish: auto === true, platforms },
+      })
+      done += 1
+    }
+    scheduleDialog.open = false
+    selectedIds.value = new Set()
+    pushToast({
+      title: `${done} contenus planifiés`,
+      message: auto ? 'Ils apparaissent au calendrier et partiront à l’heure prévue.' : 'Ils apparaissent au calendrier. Rien ne sera publié automatiquement.',
+      tone: 'success',
+    })
+  } catch (err) {
+    const rest = items.length - done
+    scheduleDialog.error = `${done ? `${done} planifié${done > 1 ? 's' : ''}, ` : ''}${rest} non planifié${rest > 1 ? 's' : ''} : ${errorMessageOf(err, 'la planification a échoué.')}`
+  } finally {
+    scheduleDialog.loading = false
+    await reloadContents()
   }
 }
 

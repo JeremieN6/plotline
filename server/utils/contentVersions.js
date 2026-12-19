@@ -1,4 +1,5 @@
 import { deleteMediaUrls } from './mediaCleanup.js';
+import { withPosterUrl } from './posterUrl.js';
 
 // Plafonds de retention: un MP4 pese 30-80 Mo contre ~500 Ko pour une image,
 // l historique video est donc volontairement plus court.
@@ -113,7 +114,7 @@ export async function recordContentVersion(prisma, contentId, {
 export async function finalizeContentWithVersion(prisma, contentId, data, { generationModel, renderSpec } = {}) {
   const updated = await prisma.generatedContent.update({
     where: { id: contentId },
-    data,
+    data: withPosterUrl(data),
     select: {
       imageUrl: true,
       caption: true,

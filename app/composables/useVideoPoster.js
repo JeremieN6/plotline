@@ -1,11 +1,11 @@
 import { computed, ref, watch } from 'vue'
-import { thumbnailUrlFor } from '~/utils/mediaThumb'
 
-// Lecteur d une video : sa miniature sert d affiche et la video n est telechargee qu au lancement de la lecture.
-// Sans miniature (fichier ancien ou creation ratee), retour au chargement habituel.
+// Lecteur d une video : l image d apercu enregistree avec le contenu (`posterUrl`) sert d affiche et la video n est
+// telechargee qu au lancement de la lecture. Sans apercu enregistre (ou fichier manquant), la video charge ses
+// metadonnees et affiche sa premiere image : aucun calcul dans le navigateur.
 export function useVideoPoster(source) {
   const missing = ref(false)
-  const thumb = computed(() => thumbnailUrlFor(source()))
+  const thumb = computed(() => String(source() || '').trim())
 
   watch(thumb, (url) => {
     missing.value = false

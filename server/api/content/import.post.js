@@ -1,3 +1,4 @@
+import { posterUrlForMedia } from '../../utils/posterUrl.js';
 import { IMPORT_MAX_FILES_PER_BATCH, normalizeImportRow } from '../../utils/contentImport.js';
 import { invalidateBlobUsage } from '../../utils/blobUsage.js';
 import { getOrCreateDefaultProfile } from '../../utils/defaultProfile.js';
@@ -48,6 +49,7 @@ export default defineEventHandler(async (event) => {
       data: {
         influencerId: profile.id,
         imageUrl: row.url,
+        posterUrl: posterUrlForMedia(row.url),
         caption: row.caption,
         format: row.format,
         platform: 'INSTAGRAM',

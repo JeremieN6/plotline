@@ -7,7 +7,7 @@
   >
     <div class="relative aspect-[9/16] w-full overflow-hidden bg-ui-subtle">
       <button type="button" class="absolute inset-0 h-full w-full" :aria-label="`Ouvrir le détail : ${title}`" @click="emit('open', item)">
-        <ContentMedia v-if="hasMedia" :src="item.imageUrl" :is-video="isVideo" />
+        <ContentMedia v-if="hasMedia" :src="item.imageUrl" :poster="item.posterUrl" :is-video="isVideo" />
         <span v-else-if="generating" class="flex h-full w-full animate-pulse items-center justify-center bg-ui-subtle text-xs text-ui-ink-muted">Génération en cours…</span>
         <span v-else-if="failed" class="flex h-full w-full items-center justify-center p-4 text-center text-xs text-ui-danger-ink">{{ item.errorMessage || 'Échec de la génération' }}</span>
         <span v-else class="flex h-full w-full items-center justify-center text-xs text-ui-ink-muted">Pas de média</span>
@@ -67,6 +67,9 @@
       <p v-else class="text-sm text-ui-ink-muted">Aucune légende</p>
 
       <p v-if="platformsLine" class="text-xs text-ui-ink-muted">{{ platformsLine }}</p>
+      <a v-if="publicationHref" :href="publicationHref" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center text-xs font-semibold text-ui-accent hover:text-ui-accent-hover sm:min-h-0">
+        Voir la publication ↗<span class="sr-only"> (nouvel onglet)</span>
+      </a>
       <p v-if="failed && hasMedia" class="text-xs text-ui-danger-ink">{{ item.errorMessage }}</p>
 
       <div class="mt-auto flex flex-wrap items-center gap-2 pt-1">
@@ -122,7 +125,7 @@
       <input type="checkbox" class="h-4 w-4 accent-ui-accent" :checked="selected" :aria-label="`Sélectionner : ${title}`" @change="emit('toggle-select', item)" />
     </label>
     <button type="button" class="relative h-14 w-14 shrink-0 overflow-hidden rounded-ui-ctl" :aria-label="`Ouvrir le détail : ${title}`" @click="emit('open', item)">
-      <ContentMedia v-if="hasMedia" :src="item.imageUrl" :is-video="isVideo" compact />
+      <ContentMedia v-if="hasMedia" :src="item.imageUrl" :poster="item.posterUrl" :is-video="isVideo" compact />
       <span v-else class="flex h-full w-full items-center justify-center bg-ui-subtle text-[10px] text-ui-ink-muted">—</span>
     </button>
     <div class="min-w-0 flex-1">
@@ -232,6 +235,9 @@ function modelLabel(model) {
 }
 
 const metaLine = computed(() => [timeAgo(props.item.createdAt), modelLabel(props.item.generationModel), props.item.campaign?.name].filter(Boolean).join(' · '))
+
+// Lien de la publication, saisi a la main (facultatif) : http(s) seulement.
+const publicationHref = computed(() => (/^https?:\/\//i.test(String(props.item.publicationUrl || '')) ? props.item.publicationUrl : ''))
 
 // Plateformes deja publiees (ligne discrete sous la legende, comme l ancien « IG / X »).
 const platformsLine = computed(() => {

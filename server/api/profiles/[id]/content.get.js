@@ -36,6 +36,8 @@ const CONTENT_SELECT = {
   publishedAt: true,
   twitterPublishedAt: true,
   manualPublication: true,
+  posterUrl: true,
+  publicationUrl: true,
   createdAt: true,
   campaignId: true,
   carouselId: true,
@@ -63,6 +65,8 @@ const OPTIONAL_SELECT_FIELDS = [
   { key: 'versions', match: ['contentversion'] },
   { key: 'twitterPublishedAt', match: ['twitterpublishedat'] },
   { key: 'manualPublication', match: ['manualpublication'] },
+  { key: 'posterUrl', match: ['posterurl'] },
+  { key: 'publicationUrl', match: ['publicationurl'] },
   { key: 'carouselId', match: ['carouselid'] },
   { key: 'carouselPosition', match: ['carouselposition'] },
 ];

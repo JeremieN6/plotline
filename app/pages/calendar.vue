@@ -276,7 +276,7 @@
             >
               <input type="checkbox" class="accent-ui-accent" :checked="pickedIds.includes(content.id)" @change="togglePick(content.id)">
               <span class="block h-12 w-12 shrink-0 overflow-hidden rounded-ui-tag">
-                <ContentMedia :src="content.imageUrl" :is-video="isVideo(content)" alt="" compact />
+                <ContentMedia :src="content.imageUrl" :poster="content.posterUrl" :is-video="isVideo(content)" alt="" compact />
               </span>
               <span class="min-w-0 flex-1">
                 <span class="flex items-center gap-1.5">
@@ -399,6 +399,7 @@ function toEntry(content) {
     captionText: split.text,
     hashtags: split.tags,
     imageUrl: content.imageUrl || '',
+    posterUrl: content.posterUrl || '',
     // Contenu poste a la main : les plateformes choisies (« TikTok et Instagram »), vide sinon.
     manualPlatforms: formatPlatforms(readManualPublication(content.manualPublication)?.platforms),
     planId: '',
@@ -538,7 +539,7 @@ function onGridKeydown(event) {
 const drawerOpen = ref(false)
 const drawerMode = ref('') // detail | day | choose | pick | plan
 const current = ref(null)
-const { poster: videoPoster, preload: videoPreload } = useVideoPoster(() => (current.value && isVideo(current.value) ? current.value.imageUrl : ''))
+const { poster: videoPoster, preload: videoPreload } = useVideoPoster(() => (current.value && isVideo(current.value) ? current.value.posterUrl : ''))
 const dayCell = ref(null)
 const actionError = ref('')
 

@@ -35,7 +35,22 @@ export function parseManualPublishInput(body, now = new Date()) {
     .filter((value) => MANUAL_PLATFORM_IDS.includes(value));
   if (!platforms.length) throw inputError('Choisis au moins une plateforme.');
 
-  return { at, platforms };
+  return { at, platforms, publicationUrl: parsePublicationUrl(body?.publicationUrl) };
+}
+
+/** Adresse facultative de la publication : https (ou http) seulement, 500 caracteres au plus ; vide = aucune. */
+export function parsePublicationUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  if (raw.length > 500) throw inputError('Le lien de la publication est trop long.');
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw inputError('Le lien de la publication n’est pas une adresse valide.');
+  }
+  if (!['https:', 'http:'].includes(url.protocol)) throw inputError('Le lien de la publication doit commencer par https://.');
+  return url.toString();
 }
 
 /** Lecture tolerante de la colonne JSON : null si absente ou invalide. */
@@ -53,7 +68,7 @@ export function readManualPublication(value) {
  * - Instagram et X reutilisent leurs drapeaux existants (badge IG / X, et plus de bouton « Publier » en double) ;
  * - `isCover` faux (diapositive d un carrousel autre que la couverture) : pas de date, une seule puce au calendrier.
  */
-export function buildManualPublishData(content, { at, platforms }, { isCover = true } = {}) {
+export function buildManualPublishData(content, { at, platforms, publicationUrl = null }, { isCover = true } = {}) {
   const data = {
     status: 'PUBLISHED',
     manualPublication: { at: at.toISOString(), platforms },
@@ -61,6 +76,8 @@ export function buildManualPublishData(content, { at, platforms }, { isCover = t
   };
   if (platforms.includes('INSTAGRAM') && !content?.publishedAt) data.publishedAt = at;
   if (platforms.includes('X') && !content?.twitterPublishedAt) data.twitterPublishedAt = at;
+  // Le lien est facultatif : sans lien, la colonne n est pas touchee. Il n est porte que par la couverture.
+  if (publicationUrl && isCover) data.publicationUrl = publicationUrl;
   return data;
 }
 
@@ -76,7 +93,7 @@ export function buildManualUnpublishData(content) {
   const keepsInstagram = Boolean(content.publishedAt) && !(manual.platforms.includes('INSTAGRAM') && same(content.publishedAt));
   const keepsX = Boolean(content.twitterPublishedAt) && !(manual.platforms.includes('X') && same(content.twitterPublishedAt));
 
-  const data = { manualPublication: null, scheduledAt: null };
+  const data = { manualPublication: null, scheduledAt: null, publicationUrl: null };
   if (manual.platforms.includes('INSTAGRAM') && same(content.publishedAt)) data.publishedAt = null;
   if (manual.platforms.includes('X') && same(content.twitterPublishedAt)) data.twitterPublishedAt = null;
   data.status = keepsInstagram || keepsX ? 'PUBLISHED' : 'VALIDATED';

@@ -28,6 +28,9 @@
           <UiField label="Publié sur" hint="Tu peux en choisir plusieurs.">
             <UiToggleChips v-model="platforms" :options="MANUAL_PLATFORMS" label="Plateformes" />
           </UiField>
+          <UiField label="Lien de la publication (facultatif)" :for-id="`${uid}-url`" hint="Pour la retrouver d’un clic depuis la carte.">
+            <UiInput :id="`${uid}-url`" v-model="publicationUrl" type="url" inputmode="url" placeholder="https://" autocomplete="off" />
+          </UiField>
         </div>
 
         <UiAlert v-if="problem" class="mt-4">{{ problem }}</UiAlert>
@@ -61,6 +64,7 @@ const date = ref('')
 const time = ref('')
 const platforms = ref([])
 const problem = ref('')
+const publicationUrl = ref('')
 
 const today = computed(() => toLocalDateTimeFields(new Date().toISOString()).date)
 
@@ -72,6 +76,7 @@ watch(() => props.open, (value) => {
   time.value = fields.time
   platforms.value = [...props.initialPlatforms]
   problem.value = ''
+  publicationUrl.value = ''
 })
 
 const canConfirm = computed(() => Boolean(date.value) && platforms.value.length > 0 && !props.loading)
@@ -86,7 +91,12 @@ function confirm() {
     problem.value = 'La date ne peut pas être dans le futur : tu enregistres une publication déjà faite.'
     return
   }
+  const link = publicationUrl.value.trim()
+  if (link && !/^https?:\/\/\S+$/i.test(link)) {
+    problem.value = 'Le lien doit commencer par https:// (ou laisse le champ vide).'
+    return
+  }
   problem.value = ''
-  emit('confirm', { publishedAt: iso, platforms: [...platforms.value] })
+  emit('confirm', { publishedAt: iso, platforms: [...platforms.value], ...(link ? { publicationUrl: link } : {}) })
 }
 </script>
