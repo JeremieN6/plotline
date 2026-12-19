@@ -39,22 +39,23 @@
         :key="item.id"
         class="group relative min-w-0"
         :role="pick ? 'option' : undefined"
-        :aria-selected="pick ? (item.id === pickedId ? 'true' : 'false') : undefined"
+        :aria-selected="pick ? (isPicked(item.id) ? 'true' : 'false') : undefined"
       >
         <div
           class="relative rounded-ui-ctl transition-shadow"
-          :class="item.id === pickedId ? 'ring-2 ring-ui-accent ring-offset-2 ring-offset-ui-surface' : ''"
+          :class="isPicked(item.id) ? 'ring-2 ring-ui-accent ring-offset-2 ring-offset-ui-surface' : ''"
         >
           <button
             v-if="pick"
             type="button"
             data-asset-pick
-            class="block w-full rounded-ui-ctl text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/40"
+            class="relative block w-full rounded-ui-ctl text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/40"
             :aria-label="`Choisir ${item.label}`"
             @click="$emit('pick', item)"
             @dblclick="$emit('pick', item, true)"
           >
             <UiAssetThumb :url="item.url" :kind="item.kind" :actions="false" />
+            <span v-if="numbered && pickedIds.indexOf(item.id) >= 0" class="absolute left-1.5 top-1.5 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-ui-accent px-1 font-ui-mono text-xs font-semibold text-white">{{ pickedIds.indexOf(item.id) + 1 }}</span>
           </button>
           <UiAssetThumb
             v-else
@@ -151,7 +152,9 @@ const props = defineProps({
   manage: { type: Boolean, default: false },
   selectable: { type: Boolean, default: false },
   pick: { type: Boolean, default: false },
-  pickedId: { type: String, default: '' },
+  // Images choisies (mode `pick`) ; `numbered` affiche leur ordre (défilé d'images).
+  pickedIds: { type: Array, default: () => [] },
+  numbered: { type: Boolean, default: false },
   compact: { type: Boolean, default: false },
   searchLabel: { type: String, default: 'Rechercher une image' },
   emptyText: { type: String, default: 'Aucune image pour l’instant.' },
@@ -174,6 +177,7 @@ const sortOptions = [
   { value: 'name', label: 'Nom (A → Z)' },
 ]
 
+const isPicked = (id) => props.pickedIds.includes(id)
 const normalize = (value) => String(value || '').trim().toLocaleLowerCase('fr')
 
 const counts = computed(() => {
