@@ -1,12 +1,8 @@
 <template>
   <div class="font-ui">
-    <header>
-      <StudioFormatBar class="mb-4" />
-      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Vidéo faceless</h1>
-      <p class="mt-2 max-w-3xl text-sm leading-6 text-ui-ink-2">
-        Une voix off, un avatar qui réagit et des cartes animées, dans la direction artistique de ta persona.
-        Montage fait par du code : aucun modèle de génération vidéo, seulement quelques centimes de texte et de voix.
-      </p>
+    <header class="space-y-3">
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Studio</h1>
+      <StudioFormatBar />
     </header>
 
     <div class="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">

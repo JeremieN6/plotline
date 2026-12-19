@@ -1,12 +1,8 @@
 <template>
   <div class="font-ui">
-    <header>
-      <StudioFormatBar class="mb-4" />
-      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Vidéo B-roll</h1>
-      <p class="mt-2 max-w-3xl text-sm leading-6 text-ui-ink-2">
-        Une voix off posée sur un montage court : ta persona face caméra (caméra fixe, jamais de zoom) et des images animées qui illustrent ce qui est dit.
-        Claude challenge ton idée, écrit le plan, et tu le corriges avant de payer quoi que ce soit.
-      </p>
+    <header class="space-y-3">
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Studio</h1>
+      <StudioFormatBar />
     </header>
 
     <div class="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">

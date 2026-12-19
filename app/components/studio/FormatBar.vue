@@ -1,29 +1,53 @@
 <template>
   <div class="space-y-2">
-    <nav aria-label="Type de contenu" class="flex gap-1 rounded-ui-card border border-ui-line bg-ui-surface p-1">
+    <nav aria-label="Format de contenu" class="hidden gap-1 rounded-ui-card border border-ui-line bg-ui-surface p-1 sm:flex">
       <NuxtLink
-        v-for="item in families"
+        v-for="item in items"
         :key="item.to"
         :to="item.to"
         :aria-current="item.active ? 'page' : undefined"
-        class="flex-1 rounded-ui-ctl px-3 py-1.5 text-center text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20 sm:flex-none sm:px-6"
+        class="flex flex-1 items-center justify-center gap-2 rounded-ui-ctl px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
         :class="item.active ? 'bg-ui-ink text-ui-surface' : 'text-ui-ink-2 hover:bg-ui-subtle'"
       >
+        <Icon :name="item.icon" class="h-4 w-4 shrink-0" aria-hidden="true" />
         {{ item.label }}
       </NuxtLink>
     </nav>
-    <nav v-if="isVideo" aria-label="Type de vidéo" class="flex flex-wrap gap-1">
-      <NuxtLink
-        v-for="item in videoTypes"
-        :key="item.to"
-        :to="item.to"
-        :aria-current="item.active ? 'page' : undefined"
-        class="rounded-ui-ctl border px-3 py-1 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
-        :class="item.active ? 'border-ui-ink bg-ui-surface text-ui-ink' : 'border-transparent text-ui-ink-2 hover:bg-ui-subtle'"
+    <div class="sm:hidden">
+      <UiSelect
+        aria-label="Format de contenu"
+        :model-value="current?.to || ''"
+        :options="items.map((item) => ({ value: item.to, label: item.label }))"
+        @update:model-value="go"
+      />
+    </div>
+    <p v-if="current" class="font-ui-mono text-xs leading-5 text-ui-ink-muted">
+      {{ current.text }} · {{ current.cost }}
+      <button
+        type="button"
+        class="ml-1 font-ui text-ui-ink-2 underline underline-offset-2 hover:text-ui-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
+        @click="compareOpen = true"
       >
-        {{ item.label }}
-      </NuxtLink>
-    </nav>
+        Comparer les formats
+      </button>
+    </p>
+
+    <UiDrawer v-model:open="compareOpen" title="Comparer les formats" description="Le coût indicatif est à vérifier chez les fournisseurs.">
+      <ul class="divide-y divide-ui-line-soft">
+        <li v-for="item in items" :key="item.to" class="py-3 first:pt-0">
+          <NuxtLink :to="item.to" class="flex items-start gap-3 rounded-ui-ctl focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20" @click="compareOpen = false">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-ui-ctl bg-ui-subtle text-ui-ink-2">
+              <Icon :name="item.icon" class="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <span class="min-w-0">
+              <span class="block text-[15px] font-semibold text-ui-ink">{{ item.title }}</span>
+              <span class="mt-0.5 block text-sm leading-5 text-ui-ink-2">{{ item.text }}</span>
+              <span class="mt-1 block font-ui-mono text-xs text-ui-ink-muted">{{ item.cost }}</span>
+            </span>
+          </NuxtLink>
+        </li>
+      </ul>
+    </UiDrawer>
   </div>
 </template>
 
@@ -31,16 +55,19 @@
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
+const compareOpen = ref(false)
 const on = (to) => route.path === to || route.path.startsWith(`${to}/`)
-const VIDEO = [
-  { to: '/studio/video', label: 'Vidéo IA' },
-  { to: '/studio/faceless', label: 'Faceless' },
-  { to: '/studio/broll', label: 'B-roll' },
-]
-const isVideo = computed(() => VIDEO.some((item) => on(item.to)))
-const families = computed(() => [
-  { to: '/studio/image', label: 'Image', active: on('/studio/image') },
-  { to: '/studio/video', label: 'Vidéo', active: isVideo.value },
-])
-const videoTypes = computed(() => VIDEO.map((item) => ({ ...item, active: on(item.to) })))
+const items = computed(() => STUDIO_FORMATS.map((item) => ({ ...item, active: on(item.to) })))
+const current = computed(() => items.value.find((item) => item.active) || null)
+
+function go(to) {
+  if (to) navigateTo(to)
+}
+
+// Mémorise le dernier format ouvert : /studio y renvoie directement.
+watch(current, (item) => {
+  if (import.meta.client && item) {
+    try { localStorage.setItem(STUDIO_LAST_FORMAT_KEY, item.to) } catch { /* stockage indisponible */ }
+  }
+}, { immediate: true })
 </script>

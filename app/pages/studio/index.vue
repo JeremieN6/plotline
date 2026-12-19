@@ -47,35 +47,14 @@ if (editId) {
   await navigateTo({ path: target, query: { ...route.query } }, { replace: true })
 }
 
-// Coûts indicatifs, à vérifier sur les consoles des fournisseurs.
-const formats = [
-  {
-    to: '/studio/image',
-    icon: 'lucide:image',
-    title: 'Image',
-    text: 'Un post, un carrousel ou un portrait de ta persona, avec les assets de ta bibliothèque.',
-    cost: 'Environ 0,05 à 0,14 $ par image',
-  },
-  {
-    to: '/studio/video',
-    icon: 'lucide:clapperboard',
-    title: 'Vidéo IA',
-    text: 'Une scène générée par un modèle vidéo : persona qui parle, vlog, scénario, podcast.',
-    cost: 'À partir d’environ 0,07 $ la seconde',
-  },
-  {
-    to: '/studio/faceless',
-    icon: 'lucide:captions',
-    title: 'Vidéo faceless',
-    text: 'Voix off, cartes animées et avatar dans la DA de ta persona. Articles, astuces, classements.',
-    cost: 'Quelques centimes de texte et de voix',
-  },
-  {
-    to: '/studio/broll',
-    icon: 'lucide:film',
-    title: 'Vidéo B-roll',
-    text: 'Voix off sur ta persona face caméra et images animées qui illustrent le propos.',
-    cost: 'Environ 0,80 $ pour 15 à 20 secondes',
-  },
-]
+const formats = STUDIO_FORMATS
+
+// Dernier format utilisé : on y retourne directement (première visite : on reste sur la liste).
+onMounted(() => {
+  if (editId) return
+  try {
+    const last = localStorage.getItem(STUDIO_LAST_FORMAT_KEY)
+    if (STUDIO_FORMATS.some((item) => item.to === last)) navigateTo(last, { replace: true })
+  } catch { /* stockage indisponible */ }
+})
 </script>

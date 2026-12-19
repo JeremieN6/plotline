@@ -1,9 +1,8 @@
 <template>
   <div class="space-y-6 font-ui">
-    <header class="rounded-ui-card border border-ui-line bg-ui-surface p-5">
-      <StudioFormatBar v-if="format" class="mb-4" />
-      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">{{ title || 'Studio' }}</h1>
-      <p class="mt-2 text-sm text-ui-ink-2">{{ description || 'Crée rapidement des visuels et vidéos pour ton activité.' }}</p>
+    <header class="space-y-3">
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Studio</h1>
+      <StudioFormatBar v-if="format" />
     </header>
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
