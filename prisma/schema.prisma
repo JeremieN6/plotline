@@ -270,6 +270,10 @@ model GeneratedContent {
   twitterPostId String?
   /// Publication faite a la main (hors de l outil): { at, platforms }. NULL = jamais marque.
   manualPublication Json?
+  /// Image d apercu d une video (miniature prise a 25 % de la duree). NULL = pas d apercu enregistre.
+  posterUrl     String?
+  /// Adresse de la publication, saisie a la main (facultative).
+  publicationUrl String?
   createdAt     DateTime       @default(now())
 
   influencer    Profile        @relation(fields: [influencerId], references: [id])

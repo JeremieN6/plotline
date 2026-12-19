@@ -1,3 +1,4 @@
+import { posterUrlForMedia } from '../../../utils/posterUrl.js';
 let prismaClient;
 
 async function getPrisma() {
@@ -77,6 +78,7 @@ export default defineEventHandler(async (event) => {
         where: { id },
         data: {
           imageUrl: version.imageUrl,
+          posterUrl: posterUrlForMedia(version.imageUrl),
           caption: version.caption,
           prompt: version.prompt,
           status: 'PENDING',

@@ -64,16 +64,18 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { formatDuration, posterTime } from '~/utils/contentCards'
+import { formatDuration } from '~/utils/contentCards'
 import { thumbnailUrlFor } from '~/utils/mediaThumb'
 
-// Media d une carte. Les videos d une meme direction artistique s'ouvrent toutes sur la meme image : l apercu est donc
-// pris a 25 % de la duree (jamais l image 0). Quand la miniature enregistree existe, seule cette petite image est
-// chargee ; sinon l apercu est calcule dans le navigateur. Pas de lecture automatique ; au survol de la souris, une
-// pre-lecture muette (desactivee si l utilisateur prefere moins d animations).
+// Media d une carte. Une video s ouvre sur son image d apercu enregistree (`poster`, prise a 25 % de la duree a la
+// generation) : seule cette petite image est chargee. Sans apercu enregistre, la video charge ses metadonnees
+// (preload="metadata") et montre sa premiere image : aucun calcul dans le navigateur. Pas de lecture automatique ;
+// au survol de la souris, une pre-lecture muette (desactivee si l utilisateur prefere moins d animations).
 const props = defineProps({
   src: { type: String, default: '' },
   isVideo: { type: Boolean, default: false },
+  // Image d apercu enregistree avec la video (posterUrl) ; vide = premiere image de la video.
+  poster: { type: String, default: '' },
   alt: { type: String, default: 'Aperçu du contenu' },
   // Miniature de la vue liste : pas de texte ni de bouton dans l etat d erreur.
   compact: { type: Boolean, default: false },
@@ -88,9 +90,12 @@ const imageRef = ref(null)
 const thumbMissing = ref(false)
 const previewing = ref(false)
 const playing = ref(false)
-let poster = 0
 
-const thumb = computed(() => (thumbMissing.value ? '' : thumbnailUrlFor(props.src)))
+// Video : l apercu enregistre. Image : sa miniature sur le disque du serveur, quand elle existe.
+const thumb = computed(() => {
+  if (thumbMissing.value) return ''
+  return props.isVideo ? String(props.poster || '').trim() : thumbnailUrlFor(props.src)
+})
 
 watch(() => props.src, () => {
   failed.value = false
@@ -128,8 +133,6 @@ onMounted(() => {
 function onMetadata(event) {
   const video = event.target
   duration.value = Number.isFinite(video.duration) ? video.duration : 0
-  poster = posterTime(video.duration)
-  if (!thumb.value && poster > 0) video.currentTime = poster
 }
 
 function onHover(event, on) {
@@ -147,7 +150,7 @@ function onHover(event, on) {
     video.play().catch(() => {})
   } else {
     video.pause()
-    video.currentTime = poster
+    video.currentTime = 0
   }
 }
 

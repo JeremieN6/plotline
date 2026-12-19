@@ -34,6 +34,10 @@
         </ul>
       </section>
 
+      <a v-if="publicationHref" :href="publicationHref" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-ui-accent hover:text-ui-accent-hover">
+        Voir la publication ↗<span class="sr-only"> (nouvel onglet)</span>
+      </a>
+
       <NuxtLink v-if="calendarHref" :to="calendarHref" class="inline-flex min-h-[44px] items-center text-sm font-semibold text-ui-accent hover:text-ui-accent-hover">
         Voir dans le calendrier
       </NuxtLink>
@@ -90,7 +94,7 @@ const isVideo = computed(() => {
   return ['STORY', 'REEL'].includes(String(props.item?.format || '').toUpperCase()) || url.endsWith('.mp4')
 })
 
-const { poster, preload } = useVideoPoster(() => (isVideo.value ? props.item?.imageUrl : ''))
+const { poster, preload } = useVideoPoster(() => (isVideo.value ? props.item?.posterUrl : ''))
 
 const BADGES = {
   pending: { status: 'pending', label: 'En attente' },
@@ -112,6 +116,8 @@ const saveLabel = computed(() => ({
   saved: 'Enregistré',
   error: 'Échec de l’enregistrement : modifie le texte pour réessayer.',
 }[saveState.value] || 'Enregistré automatiquement.'))
+
+const publicationHref = computed(() => (/^https?:\/\//i.test(String(props.item?.publicationUrl || '')) ? props.item.publicationUrl : ''))
 
 const history = computed(() => {
   const item = props.item

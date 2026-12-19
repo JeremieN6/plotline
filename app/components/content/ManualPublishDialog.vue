@@ -4,11 +4,14 @@
       <button type="button" class="absolute inset-0 bg-ui-ink/40" aria-label="Fermer" @click="emit('cancel')" />
 
       <div
+        ref="dialogRef"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`${uid}-title`"
         class="relative w-full max-w-md rounded-ui-card border border-ui-line bg-ui-surface p-6 shadow-lg"
         @keydown.esc.stop.prevent="emit('cancel')"
+        @keydown.tab="trapTab"
       >
         <h2 :id="`${uid}-title`" class="text-lg font-semibold text-ui-ink">Marquer comme publié</h2>
         <p class="mt-1 text-sm text-ui-ink-2">
@@ -27,6 +30,9 @@
 
           <UiField label="Publié sur" hint="Tu peux en choisir plusieurs.">
             <UiToggleChips v-model="platforms" :options="MANUAL_PLATFORMS" label="Plateformes" />
+          </UiField>
+          <UiField label="Lien de la publication (facultatif)" :for-id="`${uid}-url`" hint="Pour la retrouver d’un clic depuis la carte.">
+            <UiInput :id="`${uid}-url`" v-model="publicationUrl" type="url" inputmode="url" placeholder="https://" autocomplete="off" />
           </UiField>
         </div>
 
@@ -56,11 +62,15 @@ const props = defineProps({
 })
 const emit = defineEmits(['confirm', 'cancel'])
 
+const dialogRef = ref(null)
+const { trapTab } = useDialogFocus(() => props.open, dialogRef)
+
 const uid = useId()
 const date = ref('')
 const time = ref('')
 const platforms = ref([])
 const problem = ref('')
+const publicationUrl = ref('')
 
 const today = computed(() => toLocalDateTimeFields(new Date().toISOString()).date)
 
@@ -72,6 +82,7 @@ watch(() => props.open, (value) => {
   time.value = fields.time
   platforms.value = [...props.initialPlatforms]
   problem.value = ''
+  publicationUrl.value = ''
 })
 
 const canConfirm = computed(() => Boolean(date.value) && platforms.value.length > 0 && !props.loading)
@@ -86,7 +97,12 @@ function confirm() {
     problem.value = 'La date ne peut pas être dans le futur : tu enregistres une publication déjà faite.'
     return
   }
+  const link = publicationUrl.value.trim()
+  if (link && !/^https?:\/\/\S+$/i.test(link)) {
+    problem.value = 'Le lien doit commencer par https:// (ou laisse le champ vide).'
+    return
+  }
   problem.value = ''
-  emit('confirm', { publishedAt: iso, platforms: [...platforms.value] })
+  emit('confirm', { publishedAt: iso, platforms: [...platforms.value], ...(link ? { publicationUrl: link } : {}) })
 }
 </script>

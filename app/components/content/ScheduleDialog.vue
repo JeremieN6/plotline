@@ -4,15 +4,24 @@
       <button type="button" class="absolute inset-0 bg-ui-ink/40" aria-label="Fermer" @click="emit('cancel')" />
 
       <div
+        ref="dialogRef"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`${uid}-title`"
         class="relative w-full max-w-md rounded-ui-card border border-ui-line bg-ui-surface p-6 shadow-lg"
         @keydown.esc.stop.prevent="emit('cancel')"
+        @keydown.tab="trapTab"
       >
-        <h2 :id="`${uid}-title`" class="text-lg font-semibold text-ui-ink">Planifier</h2>
+        <h2 :id="`${uid}-title`" class="text-lg font-semibold text-ui-ink">{{ count > 1 ? `Planifier ${count} contenus` : 'Planifier' }}</h2>
         <p class="mt-1 text-sm text-ui-ink-2">
-          Le contenu apparaît au calendrier à cette date. Il ne sera publié tout seul que si tu actives la publication automatique.
+          <template v-if="count > 1">
+            Le premier part à la date et à l’heure choisies, puis un toutes les 3 h ; après 22 h, la suite passe au lendemain.
+            Ils apparaissent au calendrier. Ils ne sont publiés tout seuls que si tu actives la publication automatique.
+          </template>
+          <template v-else>
+            Le contenu apparaît au calendrier à cette date. Il ne sera publié tout seul que si tu actives la publication automatique.
+          </template>
         </p>
 
         <div class="mt-5 grid grid-cols-2 gap-3">
@@ -47,7 +56,7 @@
 
         <div class="mt-6 flex flex-wrap justify-end gap-2">
           <UiButton :disabled="loading" @click="emit('cancel')">Annuler</UiButton>
-          <UiButton variant="primary" :loading="loading" :disabled="!date || (auto && Boolean(activeBlockReason))" @click="confirm">Planifier</UiButton>
+          <UiButton variant="primary" :loading="loading" :disabled="!date || (auto && Boolean(activeBlockReason))" @click="confirm">{{ count > 1 ? `Planifier ${count} contenus` : 'Planifier' }}</UiButton>
         </div>
       </div>
     </div>
@@ -71,8 +80,13 @@ const props = defineProps({
   initialPlatforms: { type: Array, default: () => [] }, // reseaux deja choisis, sinon deduits de la plateforme d origine
   settingsHref: { type: String, default: '' },
   xConnected: { type: Boolean, default: true },
+  // Nombre de contenus planifies d un coup (selection multiple) : 1 = un seul.
+  count: { type: Number, default: 1 },
 })
 const emit = defineEmits(['confirm', 'cancel'])
+
+const dialogRef = ref(null)
+const { trapTab } = useDialogFocus(() => props.open, dialogRef)
 
 const uid = useId()
 const date = ref('')

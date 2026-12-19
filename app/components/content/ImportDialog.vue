@@ -4,11 +4,14 @@
       <button type="button" class="absolute inset-0 bg-ui-ink/40" aria-label="Fermer" :disabled="busy" @click="close" />
 
       <div
+        ref="dialogRef"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`${uid}-title`"
         class="relative flex max-h-full w-full max-w-2xl flex-col rounded-ui-card border border-ui-line bg-ui-surface shadow-lg"
         @keydown.esc.stop.prevent="close"
+        @keydown.tab="trapTab"
       >
         <div class="shrink-0 p-6 pb-3">
           <h2 :id="`${uid}-title`" class="text-lg font-semibold text-ui-ink">Importer des contenus</h2>
@@ -126,6 +129,9 @@ const props = defineProps({
   profileName: { type: String, default: '' },
 })
 const emit = defineEmits(['close', 'imported'])
+
+const dialogRef = ref(null)
+const { trapTab } = useDialogFocus(() => props.open, dialogRef)
 
 const uid = useId()
 const fileInput = ref(null)
