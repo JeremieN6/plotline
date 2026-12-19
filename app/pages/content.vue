@@ -2,8 +2,7 @@
   <div class="space-y-6 font-ui" :class="selectedIds.size ? 'pb-24' : ''">
     <header class="flex flex-col gap-4 rounded-ui-card border border-ui-line bg-ui-surface p-5 shadow-sm lg:flex-row lg:items-end lg:justify-between">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.08em] text-ui-accent">Contenu</p>
-        <h1 class="mt-2 text-2xl font-bold tracking-tight text-ui-ink">{{ selectedInfluencer?.name || 'Contenu' }}</h1>
+        <h1 class="text-2xl font-semibold tracking-tight text-ui-ink">{{ selectedInfluencer?.name || 'Contenu' }}</h1>
         <p v-if="!selectedInfluencer" class="mt-2 text-sm text-ui-ink-muted">Aucune {{ wording.ambassador }} active pour le moment.</p>
         <div v-if="selectedInfluencer && headerChips.length" class="mt-3 flex flex-wrap items-center gap-2">
           <span
