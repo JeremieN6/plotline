@@ -111,19 +111,14 @@
           </UiField>
         </div>
 
-        <div v-if="specOf(scene).kind === 'photo'" class="space-y-2">
-          <StudioFacelessImagePicker
-            v-model="scene.image"
-            :profile-id="profileId"
-            :illustrations="illustrations"
-            :scene-index="index"
-            @imported="emit('imported', $event)"
-          />
-          <div>
-            <UiSwitch :model-value="scene.frame === 'bare'" label="Capture seule, sans cadre autour" @update:model-value="scene.frame = $event ? 'bare' : ''" />
-            <p class="ml-14 text-xs text-ui-ink-muted">Pour une capture qui a déjà sa propre fenêtre.</p>
-          </div>
-        </div>
+        <StudioFacelessImagePicker
+          v-if="specOf(scene).kind === 'photo'"
+          v-model="scene.image"
+          :profile-id="profileId"
+          :illustrations="illustrations"
+          :scene-index="index"
+          @imported="emit('imported', $event)"
+        />
 
         <div class="grid gap-3 sm:grid-cols-2">
           <UiField
@@ -144,6 +139,11 @@
           <UiField v-if="specOf(scene).emoji" :label="template === 'classic' ? 'Emoji (autocollant)' : 'Emoji de l’icône'" :for-id="`plan-emoji-${index}`" hint="Facultatif.">
             <UiInput :id="`plan-emoji-${index}`" v-model="scene.emoji" maxlength="8" />
           </UiField>
+        </div>
+
+        <div v-if="specOf(scene).kind === 'photo'">
+          <UiSwitch :model-value="scene.frame === 'bare'" label="Capture seule" @update:model-value="scene.frame = $event ? 'bare' : ''" />
+          <p class="ml-14 text-xs text-ui-ink-muted">{{ scene.frame === 'bare' ? 'L’image s’affiche entière, au centre, sans carte ni fenêtre autour.' : 'Comme la direction artistique.' }}</p>
         </div>
 
         <UiField v-if="specOf(scene).code" :label="specOf(scene).code.label" :for-id="`plan-code-${index}`" hint="Facultatif : sans code, une ligne est déduite du mot clé.">

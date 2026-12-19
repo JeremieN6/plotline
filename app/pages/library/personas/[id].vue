@@ -153,45 +153,48 @@
       <UiCard>
         <template #title>
           Illustrations
-          <span class="ml-2 rounded-full bg-ui-accent-soft px-2 py-0.5 text-[11px] font-semibold text-ui-accent-ink">générées ou importées</span>
+          <span class="ml-2 rounded-full bg-ui-subtle px-2 py-0.5 text-[11px] font-semibold text-ui-ink-2">{{ illustrationItems.length }}</span>
         </template>
         <p class="text-xs text-ui-ink-2">
-          Des photos, images de stock et maquettes qui illustrent le propos d’une vidéo, présentées en polaroïd ou dans un cadre selon la DA.
-          Génère-les une fois (≈ {{ folder.imageCostUsd }} $ chacune) ou importe tes propres photos (gratuit, nettoyées de leurs données EXIF) :
-          Claude les réutilise ensuite d’une vidéo à l’autre. Jamais de visage ni de logo dans les images générées.
+          Génère-les une fois (≈ {{ folder.imageCostUsd }} $ chacune) ou importe tes photos (gratuit, données EXIF retirées) : Claude les réutilise d’une vidéo à l’autre.
+          Jamais de visage ni de logo dans les images générées.
         </p>
 
-        <div class="mt-4 grid gap-3 sm:grid-cols-[200px_1fr]">
+        <!-- Formulaire compact : une ligne sur bureau -->
+        <div class="mt-4 grid gap-3 md:grid-cols-[170px_minmax(0,1fr)_auto] md:items-end">
           <UiField label="Type" for-id="ill-kind">
             <UiSelect id="ill-kind" v-model="illKind" :options="kindOptions" />
           </UiField>
           <UiField label="Nom (facultatif)" for-id="ill-label">
             <UiInput id="ill-label" v-model="illLabel" maxlength="80" placeholder="Ex. : Bureau le matin" />
           </UiField>
-        </div>
-        <UiField class="mt-3" label="Décris l’image à générer" for-id="ill-prompt">
-          <UiTextarea id="ill-prompt" v-model="illPrompt" :rows="2" :maxlength="400" placeholder="Ex. : un café et un carnet ouverts sur un bureau en bois, lumière du matin" />
-        </UiField>
-        <div class="mt-3 flex flex-wrap items-center gap-3">
-          <UiButton variant="dark" :disabled="!illPrompt.trim() || busy" @click="generateIllustration">Générer (≈ {{ folder.imageCostUsd }} $)</UiButton>
-          <label class="inline-flex h-11 cursor-pointer items-center rounded-ui-ctl border border-ui-line-input bg-ui-surface px-4 text-sm font-semibold text-ui-ink transition-colors hover:bg-ui-subtle">
+          <UiButton variant="secondary" :disabled="busy" @click="pickIllustrationFile()">
+            <Icon name="lucide:upload" class="h-4 w-4" aria-hidden="true" />
             Importer une photo (gratuit)
-            <input type="file" accept="image/png,image/jpeg" class="hidden" @change="importIllustration">
-          </label>
+          </UiButton>
         </div>
+        <div class="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+          <UiField label="Décris l’image à générer" for-id="ill-prompt">
+            <UiInput id="ill-prompt" v-model="illPrompt" maxlength="400" placeholder="Ex. : un café et un carnet ouverts sur un bureau en bois, lumière du matin" />
+          </UiField>
+          <UiButton variant="dark" :disabled="!illPrompt.trim() || busy" @click="generateIllustration">Générer (≈ {{ folder.imageCostUsd }} $)</UiButton>
+        </div>
+        <input ref="illFileRef" type="file" accept="image/png,image/jpeg" class="hidden" @change="importIllustration">
         <p v-if="illMessage" class="mt-3 text-xs" :class="illError ? 'text-ui-danger-ink' : 'text-ui-success-ink'">{{ illMessage }}</p>
 
-        <div v-if="folder.illustrations.length" class="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-          <figure v-for="item in folder.illustrations" :key="item.id" class="rounded-ui-ctl border border-ui-line bg-ui-surface p-2">
-            <img :src="item.url" :alt="item.label" class="aspect-[4/5] w-full rounded-ui-tag object-cover">
-            <figcaption class="mt-2 text-[11px] leading-tight">
-              <span class="block truncate font-semibold text-ui-ink" :title="item.label">{{ item.label }}</span>
-              <span class="text-ui-ink-muted">{{ item.kindLabel }} · {{ item.source === 'upload' ? 'importée' : 'générée' }}</span>
-            </figcaption>
-            <button type="button" class="mt-1 text-[11px] font-semibold text-ui-danger-ink hover:underline" @click="removeIllustration(item)">Retirer</button>
-          </figure>
+        <div class="mt-5 border-t border-ui-line-soft pt-5">
+          <LibraryAssetGrid
+            :items="illustrationItems"
+            :kinds="kindOptions"
+            manage
+            selectable
+            empty-text="Aucune illustration pour l’instant."
+            @rename="renameIllustration"
+            @change-kind="changeIllustrationKind"
+            @remove="removeIllustrations"
+            @reimport="reimportIllustration"
+          />
         </div>
-        <p v-else class="mt-5 text-xs text-ui-ink-muted">Aucune illustration pour l’instant.</p>
       </UiCard>
 
       <!-- 4. Videos -->
@@ -404,20 +407,41 @@ async function generateIllustration() {
   }
 }
 
+const illFileRef = ref(null)
+// Remplacement d'une image introuvable : on garde son nom et son type, puis on retire l'ancienne entrée.
+let reimportTarget = null
+
+function pickIllustrationFile(target = null) {
+  reimportTarget = target
+  illFileRef.value?.click()
+}
+
+function reimportIllustration(item) {
+  pickIllustrationFile(item)
+}
+
 async function importIllustration(event) {
   const file = event.target.files?.[0]
   event.target.value = ''
+  const replacing = reimportTarget
+  reimportTarget = null
   if (!file) return
   busy.value = true
   illMessage.value = ''
   try {
     await $fetch(`/api/faceless/illustrations/${profileId}`, {
       method: 'POST',
-      body: { mode: 'upload', kind: illKind.value, label: illLabel.value || file.name.replace(/\.[^.]+$/, ''), imageBase64: await readFile(file) },
+      body: {
+        mode: 'upload',
+        kind: replacing ? replacing.kind : illKind.value,
+        label: replacing ? replacing.label : illLabel.value || file.name.replace(/\.[^.]+$/, ''),
+        imageBase64: await readFile(file),
+      },
     })
+    if (replacing) await $fetch(`/api/faceless/illustrations/${profileId}/${replacing.id}`, { method: 'DELETE' }).catch(() => {})
     await refresh()
     illLabel.value = ''
-    illMessage.value = 'Photo ajoutée au dossier.'
+    illMessage.value = replacing ? 'Image remplacée.' : 'Photo ajoutée au dossier.'
     illError.value = false
   } catch (error) {
     illMessage.value = message(error, 'Import impossible.')
@@ -427,19 +451,54 @@ async function importIllustration(event) {
   }
 }
 
-async function removeIllustration(item) {
-  const ok = await requestConfirmation({
-    title: 'Retirer cette illustration ?',
-    message: `« ${item.label} » ne sera plus proposée pour les prochaines vidéos. Les vidéos déjà faites ne changent pas.`,
-    confirmLabel: 'Retirer',
-  })
-  if (!ok) return
+const illustrationItems = computed(() => (folder.value?.illustrations || [])
+  .filter((item) => !hiddenIllustrations.value.has(item.id))
+  .map((item) => ({ ...item, kindLabel: item.kindLabel || item.kind })))
+
+async function patchIllustration(item, body, failure) {
   try {
-    await $fetch(`/api/faceless/illustrations/${profileId}/${item.id}`, { method: 'DELETE' })
+    await $fetch(`/api/faceless/illustrations/${profileId}/${item.id}`, { method: 'PATCH', body })
     await refresh()
   } catch (error) {
-    pushToast({ title: 'Suppression impossible', message: message(error, 'Réessaie.'), tone: 'error' })
+    pushToast({ title: failure, message: message(error, 'Réessaie.'), tone: 'error' })
   }
+}
+
+const renameIllustration = (item, label) => patchIllustration(item, { label }, 'Renommage impossible')
+const changeIllustrationKind = (item, kind) => patchIllustration(item, { kind }, 'Changement de type impossible')
+
+// Retirer = suppression douce : l'image disparaît tout de suite, 8 s pour annuler, puis la suppression est envoyée.
+// Les vidéos déjà faites ne changent pas (le fichier reste stocké).
+const UNDO_MS = 8000
+const hiddenIllustrations = ref(new Set())
+
+function removeIllustrations(items) {
+  const ids = items.map((item) => item.id)
+  hiddenIllustrations.value = new Set([...hiddenIllustrations.value, ...ids])
+  let undone = false
+  const timer = window.setTimeout(async () => {
+    if (undone) return
+    try {
+      for (const id of ids) await $fetch(`/api/faceless/illustrations/${profileId}/${id}`, { method: 'DELETE' })
+    } catch (error) {
+      pushToast({ title: 'Suppression impossible', message: message(error, 'Réessaie.'), tone: 'error', duration: 5000 })
+    } finally {
+      await refresh()
+      hiddenIllustrations.value = new Set([...hiddenIllustrations.value].filter((id) => !ids.includes(id)))
+    }
+  }, UNDO_MS)
+  pushToast({
+    title: ids.length > 1 ? `${ids.length} illustrations retirées` : `« ${items[0].label} » retirée`,
+    message: 'Les vidéos déjà faites ne changent pas.',
+    tone: 'success',
+    duration: UNDO_MS,
+    actionLabel: 'Annuler',
+    actionCallback: () => {
+      undone = true
+      window.clearTimeout(timer)
+      hiddenIllustrations.value = new Set([...hiddenIllustrations.value].filter((id) => !ids.includes(id)))
+    },
+  })
 }
 
 function firstLine(text) {

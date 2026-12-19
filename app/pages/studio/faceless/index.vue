@@ -561,7 +561,7 @@ function onIllustrationImported(entry) {
   styleInfo.value = {
     ...styleInfo.value,
     illustrationCount: list.length + 1,
-    illustrations: [...list, { id: entry.id, label: entry.label, kind: entry.kind, url: entry.url }],
+    illustrations: [...list, { id: entry.id, label: entry.label, kind: entry.kind, url: entry.url, source: entry.source, createdAt: entry.createdAt }],
   }
 }
 

@@ -9,6 +9,7 @@
         :aria-labelledby="titleId"
         tabindex="-1"
         class="absolute right-0 top-0 flex h-full w-full max-w-[420px] flex-col border-l border-ui-line bg-ui-surface shadow-2xl focus-visible:outline-none"
+        :class="sheet ? 'max-sm:bottom-0 max-sm:top-auto max-sm:h-[88%] max-sm:max-w-none max-sm:rounded-t-[20px] max-sm:border-l-0 max-sm:border-t' : ''"
         @keydown.esc.stop.prevent="close"
         @keydown.tab="trapFocus"
       >
@@ -36,11 +37,13 @@
 import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
 // Panneau lateral droit (420 px max) : Echap et clic exterieur ferment, le focus reste dans le panneau et revient
-// a l'element qui l'a ouvert. `v-model:open`.
+// a l'element qui l'a ouvert. `v-model:open`. `sheet` : feuille du bas sur mobile.
 const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, required: true },
   description: { type: String, default: '' },
+  // Sous 640 px, le panneau devient une feuille qui monte du bas de l'écran (sélecteurs, listes longues).
+  sheet: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update:open', 'close'])
 
