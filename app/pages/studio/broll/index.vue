@@ -29,6 +29,10 @@
             />
           </UiField>
 
+          <div class="-ml-3 -mt-2">
+            <UiButton variant="ghost" size="sm" @click="ideaChatOpen = true">Pas d’idée ? Discuter avec Claude</UiButton>
+          </div>
+
           <div class="grid gap-4 sm:grid-cols-2">
             <UiField label="Persona" for-id="broll-profile" hint="Elle apporte sa fiche de référence (plans visage) et sa voix par défaut.">
               <UiSelect id="broll-profile" v-model="profileId" :options="profileOptions" />
@@ -145,6 +149,8 @@
         </div>
       </UiCard>
     </div>
+
+    <StudioBrollIdeaChat v-model:open="ideaChatOpen" :build-body="ideaChatBody" @use="useChatIdea" />
   </div>
 </template>
 
@@ -165,6 +171,7 @@ const profileOptions = computed(() => [
 ])
 
 const idea = ref('')
+const ideaChatOpen = ref(false)
 const profileId = ref('')
 const voiceKey = ref('')
 const plan = ref(null)
@@ -182,6 +189,12 @@ const contentId = ref('')
 const startedAt = ref(0)
 const now = ref(Date.now())
 
+const ideaChatBody = () => ({ profileId: profileId.value, currentIdea: idea.value })
+// « Utiliser cette idée » écrit seulement dans le champ : le plan n'est pas lancé, rien n'est généré.
+function useChatIdea(text) {
+  idea.value = String(text || '').slice(0, 1500)
+  ideaChatOpen.value = false
+}
 const selectedProfile = computed(() => profiles.value.find((profile) => profile.id === profileId.value) || null)
 const hasFaceRef = computed(() => Boolean(String(selectedProfile.value?.faceRefPath || '').trim()))
 
