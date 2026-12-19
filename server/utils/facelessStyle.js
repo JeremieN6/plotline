@@ -301,6 +301,22 @@ export function removeIllustration(style, id) {
   return { ...style, illustrations: (style?.illustrations || []).filter((item) => item.id !== id) };
 }
 
+/** Pur : renomme une illustration et/ou change son type ; le reste (image, origine) ne bouge jamais. */
+export function updateIllustration(style, id, { label, kind } = {}) {
+  const nextLabel = label == null ? null : text(label, 80);
+  return {
+    ...style,
+    illustrations: (style?.illustrations || []).map((item) => {
+      if (item.id !== id) return item;
+      return {
+        ...item,
+        label: nextLabel || item.label,
+        kind: Object.hasOwn(ILLUSTRATION_KINDS, kind) ? kind : item.kind,
+      };
+    }),
+  };
+}
+
 /** Pur : ajoute une regle de montage retenue (consigne de style) a la DA, sans doublon ni depassement. */
 /** Une regle retenue pour les prochaines videos est GENERALE et courte ; une retouche propre a une video ne l est jamais. */
 export const MAX_REMEMBERED_RULE = 160;

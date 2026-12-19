@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import sharp from 'sharp';
 
-import { createThumbnail, thumbnailFileFor, wantsThumbnail } from '../server/utils/mediaThumbnail.js';
+import { createThumbnail, thumbnailFileFor, thumbnailSideFor, wantsThumbnail } from '../server/utils/mediaThumbnail.js';
 import { uploadPublicMediaBuffer } from '../server/utils/blobStorage.js';
 import { deleteMediaByUrl } from '../server/utils/mediaCleanup.js';
 import { diskPathForUrl } from '../server/utils/diskStorage.js';
@@ -23,6 +23,9 @@ test('seuls les contenus ont une miniature', () => {
   assert.ok(wantsThumbnail('imports/compte/film.mp4'));
   assert.ok(!wantsThumbnail('generated/voix.mp3'));
   assert.ok(!wantsThumbnail('faceless-assets/p/avatar/a.png'));
+  assert.ok(wantsThumbnail('faceless-assets/p/illustrations/a.jpg'));
+  assert.equal(thumbnailSideFor('/srv/media/faceless-assets/p/illustrations/a.jpg'), 320);
+  assert.equal(thumbnailSideFor('/srv/media/generated/a.jpg'), 640);
   assert.ok(!wantsThumbnail('generated/a.jpg.thumb.webp'));
 });
 
@@ -32,6 +35,7 @@ test('adresse de miniature : disque seulement', () => {
   assert.equal(thumbnailUrlFor('/api/media/generated/a.jpg'), '');
   assert.equal(thumbnailUrlFor('https://x.test/media/faceless-assets/p/a.png'), '');
   assert.equal(thumbnailUrlFor('https://x.test/media/generated/a.jpg.thumb.webp'), '');
+  assert.equal(thumbnailUrlFor('https://x.test/media/faceless-assets/p/illustrations/a.jpg'), 'https://x.test/media/faceless-assets/p/illustrations/a.jpg.thumb.webp');
   assert.equal(thumbnailUrlFor(''), '');
 });
 

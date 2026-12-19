@@ -8,7 +8,7 @@ export function thumbnailUrlFor(url) {
   } catch {
     return ''
   }
-  if (!/^\/media\/(generated|imports)\/.+\.(jpe?g|png|webp|mp4|mov|webm)$/i.test(path)) return ''
+  if (!/^\/media\/((generated|imports)\/|faceless-assets\/[^/]+\/illustrations\/).+\.(jpe?g|png|webp|mp4|mov|webm)$/i.test(path)) return ''
   if (path.endsWith('.thumb.webp')) return ''
   return `${clean}.thumb.webp`
 }

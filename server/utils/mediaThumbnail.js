@@ -12,6 +12,9 @@ import { resolveFfmpegPaths } from './ffmpegBinaries.js';
 
 export const THUMBNAIL_SUFFIX = '.thumb.webp';
 const THUMBNAIL_MAX_SIDE = 640;
+// Les illustrations des dossiers faceless s affichent en petites vignettes de grille : 320 px suffisent.
+const ILLUSTRATION_THUMBNAIL_SIDE = 320;
+const ILLUSTRATION_PATH = /(^|\/)faceless-assets\/[^/]+\/illustrations\/[^/]+$/;
 // Dossiers des contenus affiches en cartes ; les avatars, fiches et references n ont pas de miniature.
 const THUMBNAIL_FOLDERS = ['generated', 'imports'];
 const IMAGE_FILE = /\.(jpe?g|png|webp)$/i;
@@ -23,8 +26,14 @@ const run = promisify(execFile);
 export function wantsThumbnail(pathname) {
   const path = String(pathname || '').replace(/\\/g, '/').replace(/^\/+/, '');
   if (path.endsWith(THUMBNAIL_SUFFIX)) return false;
-  if (!THUMBNAIL_FOLDERS.includes(path.split('/')[0])) return false;
+  const inFolder = THUMBNAIL_FOLDERS.includes(path.split('/')[0]) || ILLUSTRATION_PATH.test(path);
+  if (!inFolder) return false;
   return IMAGE_FILE.test(path) || VIDEO_FILE.test(path);
+}
+
+/** Pur : cote le plus long de la miniature selon le dossier du fichier. */
+export function thumbnailSideFor(file) {
+  return ILLUSTRATION_PATH.test(String(file || '').replace(/\\/g, '/')) ? ILLUSTRATION_THUMBNAIL_SIDE : THUMBNAIL_MAX_SIDE;
 }
 
 export function thumbnailFileFor(file) {
@@ -49,10 +58,11 @@ async function renderThumbnail(file) {
   const { default: sharp } = await import('sharp');
   const directory = VIDEO_FILE.test(file) ? await mkdtemp(join(tmpdir(), 'plotline-thumb-')) : '';
   try {
+    const side = thumbnailSideFor(file);
     const source = directory ? await videoFrame(file, directory) : file;
     return await sharp(source)
       .rotate() // orientation EXIF des photos de telephone
-      .resize({ width: THUMBNAIL_MAX_SIDE, height: THUMBNAIL_MAX_SIDE, fit: 'inside', withoutEnlargement: true })
+      .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 74 })
       .toBuffer();
   } finally {
