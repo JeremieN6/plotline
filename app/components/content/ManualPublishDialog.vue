@@ -4,11 +4,14 @@
       <button type="button" class="absolute inset-0 bg-ui-ink/40" aria-label="Fermer" @click="emit('cancel')" />
 
       <div
+        ref="dialogRef"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="`${uid}-title`"
         class="relative w-full max-w-md rounded-ui-card border border-ui-line bg-ui-surface p-6 shadow-lg"
         @keydown.esc.stop.prevent="emit('cancel')"
+        @keydown.tab="trapTab"
       >
         <h2 :id="`${uid}-title`" class="text-lg font-semibold text-ui-ink">Marquer comme publié</h2>
         <p class="mt-1 text-sm text-ui-ink-2">
@@ -58,6 +61,9 @@ const props = defineProps({
   initialPlatforms: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['confirm', 'cancel'])
+
+const dialogRef = ref(null)
+const { trapTab } = useDialogFocus(() => props.open, dialogRef)
 
 const uid = useId()
 const date = ref('')
