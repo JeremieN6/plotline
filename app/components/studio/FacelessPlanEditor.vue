@@ -1,7 +1,7 @@
 <template>
   <section class="space-y-4 rounded-ui-card border border-ui-line bg-ui-surface p-4 font-ui" aria-label="Plan à valider">
     <header>
-      <p class="font-ui-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-ui-accent">{{ mode === 'edit' ? 'Plan de la vidéo' : 'Plan à valider' }}</p>
+      <p class="text-xs font-semibold text-ui-accent">{{ mode === 'edit' ? 'Plan de la vidéo' : 'Plan à valider' }}</p>
       <h3 class="mt-1 text-lg font-semibold text-ui-ink">{{ mode === 'edit' ? 'Modifie les scènes, puis crée une nouvelle version' : 'Relis, corrige, puis lance la vidéo' }}</h3>
       <p class="mt-1 text-xs leading-5 text-ui-ink-muted">
         {{ mode === 'edit'

@@ -1,13 +1,8 @@
 <template>
   <div class="font-ui">
-    <header>
-      <NuxtLink to="/studio" class="text-xs font-semibold text-ui-accent hover:underline">← Studio</NuxtLink>
-      <p class="mt-3 text-xs font-semibold uppercase tracking-[0.08em] text-ui-accent">Studio</p>
-      <h1 class="mt-1 text-2xl font-bold tracking-[-0.01em] text-ui-ink">Vidéo B-roll</h1>
-      <p class="mt-2 max-w-3xl text-sm leading-6 text-ui-ink-2">
-        Une voix off posée sur un montage court : ta persona face caméra (caméra fixe, jamais de zoom) et des images animées qui illustrent ce qui est dit.
-        Claude challenge ton idée, écrit le plan, et tu le corriges avant de payer quoi que ce soit.
-      </p>
+    <header class="space-y-3">
+      <h1 class="text-2xl font-semibold tracking-[-0.01em] text-ui-ink">Studio</h1>
+      <StudioFormatBar />
     </header>
 
     <div class="mt-6 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
@@ -65,7 +60,7 @@
           <UiAlert v-if="critique" tone="info" :title="critique.verdict === 'a_preciser' ? 'Claude te propose de préciser deux ou trois choses' : 'Ce que Claude en pense'">
             <div class="space-y-3">
               <div v-for="block in critiqueBlocks" :key="block.key">
-                <p class="text-xs font-semibold uppercase tracking-[0.06em]">{{ block.label }}</p>
+                <p class="text-sm font-semibold">{{ block.label }}</p>
                 <ul class="mt-1 list-disc space-y-1 pl-5">
                   <li v-for="(line, i) in block.items" :key="i">{{ line }}</li>
                 </ul>
@@ -76,7 +71,7 @@
 
           <div v-if="plan" class="space-y-5 border-t border-ui-line-soft pt-5">
             <div>
-              <h2 class="text-lg font-bold text-ui-ink">2. Le plan</h2>
+              <h2 class="text-lg font-semibold text-ui-ink">2. Le plan</h2>
               <p class="mt-1 text-sm text-ui-ink-2">Chaque plan dure le temps de sa phrase. Modifie, déplace, ajoute : le coût se met à jour.</p>
             </div>
 

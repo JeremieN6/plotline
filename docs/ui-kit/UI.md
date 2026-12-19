@@ -105,3 +105,9 @@ Focus : `focus-visible:ring-[3px] ring-accent/20 border-accent` sur tous les con
 3. `UiTagInput` → remplacement des textareas multi-lignes (le modèle de données reste `string[]` ; adapter la sérialisation si elle est aujourd'hui en texte séparé par `\n`).
 4. `UiCard`, `UiAlert`, `UiBadge`, `UiEmptyState`, `UiSkeleton`.
 5. Ne pas toucher à la mise en page des pages dans cette passe.
+
+
+## Studio : barre de formats et page Vidéo IA (2026-12-19)
+
+- `StudioFormatBar` (`app/components/studio/FormatBar.vue`, source des formats : `app/utils/studioFormats.js`) : barre unique Image · Vidéo IA · Faceless · B-roll (liens, `aria-current="page"`, icônes lucide embarquées), `UiSelect` sous 640 px, ligne d'aide en mono (description + coût indicatif) et « Comparer les formats » (`UiDrawer`). `/studio` renvoie au dernier format ouvert (`localStorage`).
+- Page Vidéo IA : un seul menu « Modèle de départ » (`UiSelect`), « Ton idée » puis champs du modèle, « Réglages » (`UiDisclosure` fermé, ligne de résumé visible), `UiSwitch` pour verrouiller l'identité, bouton « Générer » collant avec la raison quand il est inactif, colonne résultat collante avec `UiEmptyState` / `UiProgress` / `UiSkeleton`. Pas de nouveau composant.
