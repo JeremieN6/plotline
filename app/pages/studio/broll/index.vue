@@ -60,7 +60,7 @@
           <UiAlert v-if="critique" tone="info" :title="critique.verdict === 'a_preciser' ? 'Claude te propose de préciser deux ou trois choses' : 'Ce que Claude en pense'">
             <div class="space-y-3">
               <div v-for="block in critiqueBlocks" :key="block.key">
-                <p class="text-xs font-semibold uppercase tracking-[0.06em]">{{ block.label }}</p>
+                <p class="text-sm font-semibold">{{ block.label }}</p>
                 <ul class="mt-1 list-disc space-y-1 pl-5">
                   <li v-for="(line, i) in block.items" :key="i">{{ line }}</li>
                 </ul>
@@ -71,7 +71,7 @@
 
           <div v-if="plan" class="space-y-5 border-t border-ui-line-soft pt-5">
             <div>
-              <h2 class="text-lg font-bold text-ui-ink">2. Le plan</h2>
+              <h2 class="text-lg font-semibold text-ui-ink">2. Le plan</h2>
               <p class="mt-1 text-sm text-ui-ink-2">Chaque plan dure le temps de sa phrase. Modifie, déplace, ajoute : le coût se met à jour.</p>
             </div>
 
