@@ -5,7 +5,7 @@
       <StudioFormatBar v-if="format" />
     </header>
 
-    <div class="grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
+    <div class="grid gap-5" :class="videoLayout ? 'lg:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]' : 'xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]'">
       <section class="rounded-ui-card border border-ui-line bg-ui-surface p-5">
         <div
           v-if="isEditingMode"
@@ -74,6 +74,7 @@
           </div>
         </div>
 
+        <template v-if="!videoLayout">
         <UiSegmented v-if="!isEditingMode" v-model="entryMode" class="mt-4" label="Mode de création" :options="ENTRY_MODE_OPTIONS" />
 
         <template v-if="entryMode === 'free' || isEditingMode">
@@ -574,17 +575,196 @@
             </div>
           </div>
         </template>
+        </template>
+        <template v-else>
+          <div class="space-y-5">
+            <!-- Modèle de départ -->
+            <div class="space-y-3">
+              <UiField label="Modèle de départ" for-id="video-start-model" :hint="startModelHint">
+                <UiSelect id="video-start-model" v-model="startModel" :options="startModelOptions" />
+              </UiField>
+              <UiField v-if="startModel !== FREE_START && selectedWidget && patternsForSelectedWidget.length" label="Recette (facultatif)" for-id="video-recipe">
+                <UiSelect
+                  id="video-recipe"
+                  :model-value="selectedPatternId"
+                  :options="recipeOptions"
+                  @update:model-value="selectPattern"
+                />
+              </UiField>
+              <p v-if="widgetsLoadError" class="text-xs text-ui-danger">{{ widgetsLoadError }}</p>
+            </div>
+
+            <!-- Ton idée -->
+            <section v-if="startModel === FREE_START" class="space-y-3" aria-labelledby="video-idea-title">
+              <h3 id="video-idea-title" class="text-[15px] font-semibold text-ui-ink">Ton idée</h3>
+              <UiField label="Exprime ton besoin" for-id="studio-idea" :hint="freePromptIdea.trim() ? '' : 'Écris d’abord ton idée.'">
+                <UiTextarea
+                  id="studio-idea"
+                  v-model="freePromptIdea"
+                  :rows="2"
+                  placeholder="Ex : une scène où elle présente son café du matin, ambiance cosy"
+                />
+              </UiField>
+              <StudioAttachmentField v-model="freePromptAttachments" :disabled="freePromptAssistLoading" />
+              <UiButton variant="secondary" size="sm" :loading="freePromptAssistLoading" :disabled="!freePromptIdea.trim()" @click="openIdeaReview('free')">
+                {{ freePromptAssistLoading ? 'Remplissage…' : 'Remplir avec Claude' }}
+              </UiButton>
+              <p v-if="freePromptAssistError" class="text-xs text-ui-danger">{{ freePromptAssistError }}</p>
+              <UiField label="Prompt de la scène" for-id="studio-prompt">
+                <UiTextarea id="studio-prompt" v-model="prompt" :rows="8" placeholder="Colle ton prompt ici ou décris ta scène…" />
+              </UiField>
+            </section>
+
+            <template v-else-if="selectedWidget">
+              <section v-if="widgetInputVariables.length" class="space-y-3" aria-labelledby="video-idea-title">
+                <h3 id="video-idea-title" class="text-[15px] font-semibold text-ui-ink">Ton idée</h3>
+                <UiField label="Exprime ton besoin" for-id="studio-widget-idea" :hint="widgetIdea.trim() ? '' : 'Écris d’abord ton idée.'">
+                  <UiTextarea
+                    id="studio-widget-idea"
+                    v-model="widgetIdea"
+                    :rows="2"
+                    placeholder="Ex : une vidéo qui montre le produit en usage, ambiance naturelle"
+                  />
+                </UiField>
+                <UiButton variant="secondary" size="sm" :loading="widgetFieldsAssistLoading" :disabled="!widgetIdea.trim()" @click="generateWidgetFieldsFromIdea">
+                  {{ widgetFieldsAssistLoading ? 'Remplissage…' : 'Remplir avec Claude' }}
+                </UiButton>
+                <p v-if="widgetFieldsAssistError" class="text-xs text-ui-danger">{{ widgetFieldsAssistError }}</p>
+              </section>
+
+              <section v-if="widgetInputVariables.length || widgetUploadAssets.length" class="space-y-3" aria-labelledby="video-fields-title">
+                <h3 id="video-fields-title" class="text-[15px] font-semibold text-ui-ink">À vérifier</h3>
+                <UiField v-for="variable in widgetInputVariables" :key="variable.key" :label="variable.label" :for-id="`video-var-${variable.key}`">
+                  <UiTextarea v-if="variable.type === 'textarea'" :id="`video-var-${variable.key}`" v-model="widgetInputs[variable.key]" :rows="3" />
+                  <UiInput v-else :id="`video-var-${variable.key}`" v-model="widgetInputs[variable.key]" :type="variable.type === 'number' ? 'number' : 'text'" />
+                </UiField>
+                <div v-for="asset in widgetUploadAssets" :key="asset.key">
+                  <p class="mb-1.5 text-[13px] font-semibold text-ui-ink">{{ asset.label || 'Image de référence' }}</p>
+                  <div class="flex items-center gap-3 rounded-ui-ctl border border-dashed border-ui-line-input bg-ui-surface p-3">
+                    <img v-if="widgetAssetUrls[asset.key]" :src="widgetAssetUrls[asset.key]" alt="" class="h-14 w-14 rounded-ui-tag object-cover" />
+                    <div class="flex-1 text-xs text-ui-ink-2">{{ widgetAssetUrls[asset.key] ? 'Image envoyée.' : 'JPG ou PNG.' }}</div>
+                    <label class="cursor-pointer rounded-ui-tag bg-ui-accent-soft px-3 py-1.5 text-xs font-bold text-ui-accent-ink transition-colors hover:bg-ui-subtle">
+                      {{ widgetAssetUploading[asset.key] ? 'Envoi...' : 'Choisir' }}
+                      <input type="file" accept="image/jpeg,image/png" class="hidden" @change="onWidgetAssetChange(asset.key, $event)" />
+                    </label>
+                  </div>
+                </div>
+              </section>
+            </template>
+
+            <!-- Réglages -->
+            <div v-if="startModel === FREE_START || selectedWidget" class="rounded-ui-card border border-ui-line bg-ui-subtle px-4 py-1">
+              <UiDisclosure title="Réglages">
+                <div class="space-y-4 pb-3 pt-2">
+                  <template v-if="startModel === FREE_START">
+                    <UiField label="Persona à l’écran">
+                      <UiSegmented v-model="generationMode" label="Persona à l’écran" :options="[{ value: 'without-ambassador', label: 'Sans persona' }, { value: 'with-ambassador', label: 'Avec persona', disabled: !hasAmbassadorProfiles }]" />
+                    </UiField>
+                    <UiField v-if="generationMode === 'with-ambassador' && hasAmbassadorProfiles" label="Persona choisie" for-id="video-ambassador">
+                      <UiSelect id="video-ambassador" v-model="selectedAmbassadorId" :options="ambassadorOptions" />
+                    </UiField>
+                    <p v-if="!hasAmbassadorProfiles" class="text-xs text-ui-ink-muted">
+                      Aucune persona configurée. <NuxtLink to="/profiles/new" class="font-semibold text-ui-ink-2 underline underline-offset-2">En créer une</NuxtLink>
+                    </p>
+                  </template>
+
+                  <template v-else-if="selectedWidget">
+                    <UiField v-if="widgetGenerationType === 'VIDEO'" label="Modèle vidéo" for-id="video-model">
+                      <UiSelect id="video-model" v-model="widgetVideoModel" :options="videoModelOptions" />
+                    </UiField>
+
+                    <UiField
+                      :label="selectedWidget.requiresPersona ? 'Persona' : 'Classer sous le profil'"
+                      for-id="video-profile"
+                      :hint="selectedWidget.requiresPersona
+                        ? (ambassadorProfiles.length ? '' : 'Aucune persona avec face ref disponible.')
+                        : 'Sert seulement à retrouver la vidéo dans Mes créations. Sans choix : profil générique « Contenus sans persona ».'"
+                    >
+                      <UiSelect id="video-profile" v-model="widgetProfileId" :options="profileOptions" />
+                    </UiField>
+
+                    <template v-if="selectedWidget.id === 'SCENARIO_BLOG'">
+                      <div v-if="artDirectionsList.length" class="space-y-3">
+                        <UiField label="Direction artistique" for-id="video-da" :hint="selectedArtDirection ? `${selectedArtDirection.description} Ajoutée en tête de la scène au moment de générer.` : ''">
+                          <UiSelect id="video-da" v-model="selectedArtDirectionId" :options="artDirectionOptions" />
+                        </UiField>
+
+                        <div v-if="selectedArtDirection?.parameters" class="rounded-ui-ctl border border-ui-line bg-ui-surface p-3">
+                          <p class="text-xs font-semibold text-ui-ink">Réglages actuels</p>
+                          <p class="mt-1 text-xs leading-relaxed text-ui-ink-2">{{ artDirectionSummary }}</p>
+                          <div class="mt-3">
+                            <label for="da-change-request" class="text-xs font-semibold text-ui-ink">Changer quelque chose ? (facultatif)</label>
+                            <div class="mt-1 flex flex-wrap items-center gap-2">
+                              <UiInput
+                                id="da-change-request"
+                                v-model="artChangeRequest"
+                                class="min-w-0 flex-1"
+                                maxlength="400"
+                                placeholder="Ex. lumière plus sombre, il regarde la caméra"
+                                @keydown.enter.prevent="applyArtChangeRequest"
+                              />
+                              <UiButton variant="secondary" size="sm" :loading="artChangeLoading" :disabled="!artChangeRequest.trim()" @click="applyArtChangeRequest">
+                                {{ artChangeLoading ? 'Réglage…' : 'Appliquer' }}
+                              </UiButton>
+                            </div>
+                            <p v-if="artChangeMessage" class="mt-1.5 text-xs text-ui-ink-2" aria-live="polite">{{ artChangeMessage }}</p>
+                            <p v-if="artChangeError" class="mt-1.5 text-xs text-ui-danger">{{ artChangeError }}</p>
+                          </div>
+                          <UiDisclosure title="Régler à la main" class="mt-2">
+                            <div class="grid gap-3 sm:grid-cols-2">
+                              <UiField v-for="parameter in selectedArtDirection.parameters" :key="parameter.key" :label="parameter.label" :for-id="`da-param-${parameter.key}`">
+                                <UiSelect
+                                  :id="`da-param-${parameter.key}`"
+                                  v-model="artDirectionParams[parameter.key]"
+                                  :options="parameter.options.map((option) => ({ value: option.id, label: option.label }))"
+                                />
+                              </UiField>
+                            </div>
+                          </UiDisclosure>
+                        </div>
+                      </div>
+
+                      <div>
+                        <UiSwitch v-model="scenarioLockIdentity" label="Verrouiller l’identité de ce persona" />
+                        <p class="mt-1.5 text-xs text-ui-ink-muted">{{ lockIdentityHelp }}</p>
+                        <p v-if="scenarioLockIdentity && widgetProfileId && !selectedProfileHasFaceRef" class="mt-1.5 text-xs font-semibold text-ui-danger">
+                          Ce profil n’a pas de fiche de référence : le verrouillage échouera à la génération.
+                        </p>
+                      </div>
+
+                      <UiField
+                        v-if="widgetVideoModel === 'omniflash'"
+                        label="Plans de coupe"
+                        for-id="video-broll"
+                        hint="Des images qui illustrent ce qui est dit, posées par-dessus la vidéo pendant environ 2 secondes. La voix continue. Chaque plan génère une image (quelques dizaines de centimes)."
+                      >
+                        <UiSelect id="video-broll" v-model.number="scenarioBrollCount" :options="brollOptions" />
+                      </UiField>
+                    </template>
+                  </template>
+                </div>
+              </UiDisclosure>
+              <p class="pb-3 text-xs text-ui-ink-muted">{{ settingsSummary }}</p>
+            </div>
+          </div>
+        </template>
 
         <p v-if="errorMessage" class="mt-4 rounded-lg border border-ui-danger-line bg-ui-danger-soft px-3 py-2 text-sm text-ui-danger-ink">{{ errorMessage }}</p>
 
-        <UiButton variant="primary" class="mt-5" :disabled="loading || !canGenerate" @click="requestSubmit">
+        <div v-if="videoLayout" class="sticky bottom-0 -mx-5 -mb-5 mt-5 rounded-b-ui-card border-t border-ui-line-soft bg-ui-surface px-5 py-3">
+          <UiButton variant="primary" class="w-full sm:w-auto" :disabled="loading || !canGenerate" @click="requestSubmit">
+            {{ loading ? 'Génération en cours...' : `Générer${estimatedCostLabel ? ` · ${estimatedCostLabel}` : ''}` }}
+          </UiButton>
+          <p v-if="!loading && !canGenerate && missingHint" class="mt-2 font-ui-mono text-xs text-ui-ink-muted" aria-live="polite">{{ missingHint }}</p>
+        </div>
+        <UiButton v-else variant="primary" class="mt-5" :disabled="loading || !canGenerate" @click="requestSubmit">
           {{ loading ? 'Génération en cours...' : (carousel.addingSlide.value ? 'Ajouter la slide' : (editingContentId ? 'Régénérer' : 'Générer')) }}
         </UiButton>
       </section>
 
-      <aside class="rounded-ui-card border border-ui-line bg-ui-surface p-5">
+      <aside class="self-start rounded-ui-card border border-ui-line bg-ui-surface p-5" :class="videoLayout ? 'lg:sticky lg:top-4' : ''">
         <h2 class="text-lg font-bold text-ui-ink">Résultat</h2>
-        <p class="mt-2 text-xs text-ui-ink-2">Le rendu apparaît ici après lancement.</p>
+        <p v-if="!videoLayout" class="mt-2 text-xs text-ui-ink-2">Le rendu apparaît ici après lancement.</p>
 
         <!-- Génération vidéo en cours -->
         <div v-if="videoPolling.active" class="mt-4 space-y-3">
@@ -592,6 +772,10 @@
             <span class="inline-block h-4 w-4 animate-spin rounded-full border-2 border-ui-accent border-t-transparent" />
             <span class="text-sm font-semibold text-ui-ink">Génération vidéo en cours...</span>
           </div>
+          <template v-if="videoLayout">
+            <UiProgress label="Génération" :value="40" />
+            <UiSkeleton :lines="3" />
+          </template>
           <p class="text-xs text-ui-ink-muted">La vidéo est générée par {{ videoProviderLabel }} (~60–90 s). Elle apparaîtra ici automatiquement.</p>
           <NuxtLink
             to="/content"
@@ -647,6 +831,7 @@
           </template>
         </div>
 
+        <UiEmptyState v-else-if="videoLayout" class="mt-4" title="Ta vidéo apparaîtra ici" :text="emptyResultText" />
         <p v-else class="mt-4 text-sm text-ui-ink-muted">Aucun résultat pour le moment.</p>
       </aside>
     </div>
@@ -1170,6 +1355,123 @@ const canGenerateWidget = computed(() => {
 })
 
 const isEditingMode = computed(() => Boolean(editingContentId.value))
+
+// ---- Page « Vidéo IA » : un seul menu « Modèle de départ », réglages repliés ----
+const videoLayout = computed(() => props.format === 'video' && !isEditingMode.value)
+const FREE_START = 'free'
+const START_LABELS = {
+  PORTRAIT_STUDIO: 'Portrait studio de la persona',
+  VLOG_LIFESTYLE: 'Vlog lifestyle (caméra à la main)',
+  FOOD_AD: 'Pub food, langue locale',
+  UGC_PRODUIT: 'Post UGC pour une marque ou un produit',
+  SCENARIO_BLOG: 'Scénario vidéo',
+}
+const START_HINTS = {
+  [FREE_START]: 'Tu décris la scène toi-même, ou Claude l’écrit à partir de ton idée.',
+  PORTRAIT_STUDIO: 'Un portrait de ta persona, cadré et éclairé comme en studio.',
+  VLOG_LIFESTYLE: 'Une scène filmée à la main, ton lifestyle, la persona parle face caméra.',
+  FOOD_AD: 'Une publicité food tournée dans la langue du pays visé.',
+  UGC_PRODUIT: 'Un post façon utilisateur pour présenter une marque ou un produit.',
+  SCENARIO_BLOG: 'Une scène et un script parlé : persona, podcast, avis, explication.',
+}
+const startModel = computed({
+  get: () => (entryMode.value === 'free' ? FREE_START : selectedWidgetId.value || FREE_START),
+  set: (value) => {
+    if (value === FREE_START) {
+      entryMode.value = 'free'
+      return
+    }
+    entryMode.value = 'widget'
+    selectWidget(value)
+  },
+})
+const startModelOptions = computed(() => [
+  { value: FREE_START, label: 'Prompt libre' },
+  ...visibleWidgets.value.map((widget) => ({ value: widget.id, label: START_LABELS[widget.id] || widget.nom })),
+])
+const startModelHint = computed(() => START_HINTS[startModel.value] || '')
+const recipeOptions = computed(() => [
+  { value: '', label: 'Modèle par défaut' },
+  ...patternsForSelectedWidget.value.map((pattern) => ({ value: pattern.id, label: pattern.groupe ? `${pattern.groupe} · ${pattern.nom}` : pattern.nom })),
+])
+const videoModelOptions = computed(() => [
+  { value: 'auto', label: 'Automatique (selon le prompt)' },
+  ...(veoEnabled.value ? [{ value: 'veo', label: 'Veo' }] : []),
+  { value: 'kling', label: 'Kling' },
+  ...(seedanceEnabled.value ? [{ value: 'seedance', label: 'Seedance' }] : []),
+  ...(selectedWidget.value?.id === 'SCENARIO_BLOG' ? [{ value: 'omniflash', label: 'Omni Flash' }] : []),
+])
+const profileOptions = computed(() => {
+  if (selectedWidget.value?.requiresPersona) {
+    return [{ value: '', label: 'Choisir une persona…' }, ...ambassadorProfiles.value.map((item) => ({ value: item.id, label: item.name }))]
+  }
+  return [
+    { value: '', label: 'Aucun profil (contenu générique)' },
+    ...groupedProfiles.value.PERSONA.map((item) => ({ value: item.id, label: item.name })),
+    ...groupedProfiles.value.BRAND.map((item) => ({ value: item.id, label: `${item.name} (marque)` })),
+    ...groupedProfiles.value.ACTIVITY.map((item) => ({ value: item.id, label: item.name })),
+  ]
+})
+const artDirectionOptions = computed(() => [
+  { value: '', label: 'Aucune : je décris tout dans la scène' },
+  ...artDirectionsList.value.map((item) => ({ value: item.id, label: item.label })),
+])
+const ambassadorOptions = computed(() => [
+  { value: '', label: 'Choisir une persona…' },
+  ...ambassadorGroups.value.flatMap((group) => group.items.map((item) => ({ value: item.id, label: group.label ? `${item.name} · ${group.label}` : item.name }))),
+])
+const brollOptions = [
+  { value: 0, label: 'Aucun (par défaut)' },
+  { value: 1, label: '1 plan de coupe' },
+  { value: 2, label: '2 plans de coupe' },
+  { value: 3, label: '3 plans de coupe' },
+]
+const lockIdentityHelp = computed(() => {
+  const name = selectedProfileName.value || 'ce profil'
+  if (!scenarioLockIdentity.value) {
+    return widgetVideoModel.value === 'omniflash'
+      ? 'Le modèle invente librement qui apparaît à l’écran · une seule génération (~1 $).'
+      : `Le modèle invente librement qui apparaît à l’écran, via ${widgetVideoModelLabel.value}.`
+  }
+  return widgetVideoModel.value === 'omniflash'
+    ? `Le visage de ${name} est repris à l’identique · génération en 2 étapes (~2 $), avec un risque connu de dérive d’identité et de désynchronisation labiale en début ou fin de vidéo.`
+    : `Le visage de ${name} est repris à l’identique, via ${widgetVideoModelLabel.value}.`
+})
+const settingsSummary = computed(() => {
+  if (startModel.value === FREE_START) {
+    return generationMode.value === 'with-ambassador' && selectedAmbassadorName.value ? `Avec ${selectedAmbassadorName.value}` : 'Sans persona à l’écran'
+  }
+  const parts = [VIDEO_PROVIDER_LABELS[widgetVideoModel.value] || 'Modèle automatique']
+  parts.push(widgetProfileId.value ? (selectedProfileName.value || 'profil choisi') : 'sans profil')
+  if (selectedWidget.value?.id === 'SCENARIO_BLOG') {
+    parts.push(selectedArtDirection.value ? selectedArtDirection.value.label : 'sans direction artistique')
+    if (scenarioLockIdentity.value) parts.push('identité verrouillée')
+    if (widgetVideoModel.value === 'omniflash') parts.push(scenarioBrollCount.value ? `${scenarioBrollCount.value} plan${scenarioBrollCount.value > 1 ? 's' : ''} de coupe` : 'pas de plans de coupe')
+  }
+  return parts.join(' · ')
+})
+// Coût affiché seulement quand il est connu (Omni Flash : ~1 $, ~2 $ avec l'identité verrouillée).
+const estimatedCostLabel = computed(() => {
+  if (startModel.value !== FREE_START && selectedWidget.value?.id === 'SCENARIO_BLOG' && widgetVideoModel.value === 'omniflash') {
+    return scenarioLockIdentity.value ? '≈ 2 $' : '≈ 1 $'
+  }
+  return ''
+})
+const missingHint = computed(() => {
+  if (startModel.value === FREE_START) return prompt.value.trim() ? '' : 'Décris ton besoin ou remplis la scène.'
+  const widget = selectedWidget.value
+  if (!widget) return 'Choisis un modèle de départ.'
+  if (widget.requiresPersona && !widgetProfileId.value) return 'Choisis une persona dans les réglages.'
+  const empty = widgetInputVariables.value.filter((item) => !String(widgetInputs.value[item.key] || '').trim())
+  if (empty.length) return `Il manque : ${empty.map((item) => item.label).join(', ')}.`
+  if (widgetUploadAssets.value.some((item) => item.required && !widgetAssetUrls.value[item.key])) return 'Ajoute l’image de référence demandée.'
+  if (widget.id === 'SCENARIO_BLOG' && scenarioLockIdentity.value && !selectedProfileHasFaceRef.value) return 'Le verrouillage demande un profil avec fiche de référence.'
+  return ''
+})
+const emptyResultText = computed(() => {
+  const cost = estimatedCostLabel.value ? `Coût estimé : ${estimatedCostLabel.value}. ` : 'Coût à partir d’environ 0,07 $ la seconde. '
+  return missingHint.value ? `${cost}Il manque encore : ${missingHint.value.replace(/^Il manque : /, '').replace(/\.$/, '')}.` : `${cost}Tout est prêt, lance la génération.`
+})
 
 const trimmedCarouselPrompts = computed(() => (
   carouselPrompts.value.map((item) => String(item?.prompt || '').trim())
