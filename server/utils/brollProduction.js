@@ -55,7 +55,7 @@ const defaultDeps = () => ({
  * Ordre voulu : d abord ce qui coute peu (voix, images), ensuite les clips visage (le poste le plus cher),
  * pour qu un echec bon marche ne fasse pas depenser inutilement le plus cher.
  */
-export async function produceBrollVideo({ plan, persona = null, voiceId, strategy = 'single', startImage: providedStartImage = null, onStep = () => {}, deps: overrides = {} } = {}) {
+export async function produceBrollVideo({ plan, persona = null, voiceId, strategy = 'single', startImage: providedStartImage = null, startScene = null, onStep = () => {}, deps: overrides = {} } = {}) {
   const deps = { ...defaultDeps(), ...overrides };
   const segments = plan.segments;
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'broll-'));
@@ -116,7 +116,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     if (clips.length || spokenPlans.length || lipSyncPlans.length) {
       if (!persona?.faceRefPath) throw new Error('Les plans visage demandent une persona avec fiche de référence.');
       onStep('image de départ');
-      startImage = providedStartImage || await deps.generateStartImage({ persona });
+      startImage = providedStartImage || await deps.generateStartImage({ persona, scene: startScene });
       for (let c = 0; c < clips.length; c += 1) {
         onStep(`clip visage ${c + 1}/${clips.length}`);
         const prompt = buildFaceClipPrompt({ persona, parts: clips[c].parts.map((part) => ({ ...part, action: segments[part.index].action })) });
@@ -260,10 +260,10 @@ export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, v
 }
 
 /** Lance la production en tache de fond (la requete HTTP repond tout de suite). */
-export function runBrollVideoJob({ prisma, contentId, plan, persona, voiceId, voiceMode, strategy, idea, previousStatus, startImage = null }) {
+export function runBrollVideoJob({ prisma, contentId, plan, persona, voiceId, voiceMode, strategy, idea, previousStatus, startImage = null, startScene = null }) {
   inBackground(prisma, contentId, previousStatus, async () => {
     const result = await produceBrollVideo({
-      plan, persona, voiceId, strategy, startImage, onStep: (step) => console.log(`[broll] contentId=${contentId} etape=${step}`),
+      plan, persona, voiceId, strategy, startImage, startScene, onStep: (step) => console.log(`[broll] contentId=${contentId} etape=${step}`),
     });
     console.log(`[broll] contentId=${contentId} termine (${result.duration.toFixed(1)} s, ~${result.estimate.usd} $)`);
     await finalizeBroll(prisma, contentId, { ...result, plan, voiceId, voiceMode, strategy, idea });

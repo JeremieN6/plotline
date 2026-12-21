@@ -45,6 +45,12 @@
             label="Image de départ des plans visage (optionnel)"
             hint="Importe l’image qui sera la première image de la vidéo : visage, tenue, décor et accessoires y sont déjà. Sans elle, une image est générée depuis la fiche de la persona (environ 0,14 $)."
           />
+          <StudioBrollStartScene
+            v-if="hasFaceRef && !startImageFiles.length"
+            v-model="startScene"
+            :disabled="generating"
+            :pinterest-allowed="pinterestAllowed"
+          />
           <p v-if="profileId && !hasFaceRef" class="text-xs text-ui-ink-muted">
             Cette persona n’a pas de fiche de référence : la vidéo ne comportera que des plans image.
           </p>
@@ -228,6 +234,9 @@ watch(profileId, async (id) => {
 const strategyOptions = Object.entries(BROLL_FACE_STRATEGIES).map(([value, label]) => ({ value, label }))
 const faceCount = computed(() => (plan.value?.segments || []).filter((segment) => segment.kind === 'face').length)
 const startImageFiles = ref([])
+const startScene = ref({ preset: 'default', params: {}, sceneJson: null, imageUrl: '' })
+const authUser = useAuthSession().user
+const pinterestAllowed = computed(() => authUser.value?.accountType === 'INFLUENCER_CREATOR')
 const estimate = computed(() => estimateBrollCost(plan.value || { segments: [] }, { strategy: faceStrategy.value, startImageProvided: startImageFiles.value.length > 0 }))
 const planErrors = computed(() => (plan.value ? validateBrollPlan(plan.value, { hasFaceRef: hasFaceRef.value }) : []))
 // Credits ElevenLabs : seules les phrases lues par la voix off comptent (un plan parle est dit par le modele video).
@@ -342,6 +351,7 @@ async function generate() {
         profileId: profileId.value,
         faceStrategy: faceStrategy.value,
         startImage: startImageFiles.value[0] ? { data: startImageFiles.value[0].data } : undefined,
+        startScene: startImageFiles.value.length ? undefined : { preset: startScene.value.preset, params: startScene.value.params, sceneJson: startScene.value.sceneJson },
         confirmCost: true,
         ...parseVoice(),
       },

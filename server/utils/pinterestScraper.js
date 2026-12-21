@@ -144,3 +144,43 @@ export async function scrapePinterestImage(query) {
     }
   }
 }
+/**
+ * Images candidates d une recherche Pinterest, POUR CHOISIR (aucune detection, aucun enregistrement) :
+ * [{ thumb, full }] (au plus `limit`). `thumb` s affiche dans une grille, `full` sert a lire la scene.
+ */
+export async function scrapePinterestImageCandidates(query, { limit = 8 } = {}) {
+  const keyword = String(query || '').trim().slice(0, 120);
+  if (!keyword) return [];
+
+  let browser;
+  try {
+    browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
+    const context = await browser.newContext({ userAgent: randomUserAgent() });
+    const page = await context.newPage();
+    await safeGoto(page, `https://www.pinterest.com/search/pins/?q=${encodeURIComponent(keyword)}`);
+    try {
+      await page.click('button[id*="cookie"]', { timeout: 3000 });
+    } catch {
+      // Cookie dialog is optional.
+    }
+    for (let i = 0; i < 2; i += 1) {
+      await page.evaluate(() => { window.scrollBy(0, 800); });
+      await page.waitForTimeout(900);
+    }
+    const rawUrls = await page.$$eval('img[src*="pinimg.com"]', (images) => images.map((img) => img.getAttribute('src') || '').filter(Boolean));
+    const seen = new Set();
+    const out = [];
+    for (const raw of rawUrls) {
+      const full = normalizePinterestSrc(raw);
+      if (!isValidPinterestCandidate(full)) continue;
+      const key = full.split('/').pop();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ thumb: full.replace('/736x/', '/474x/'), full });
+      if (out.length >= limit) break;
+    }
+    return out;
+  } finally {
+    if (browser) await browser.close();
+  }
+}

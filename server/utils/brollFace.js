@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 
 import { readImageSourceBuffer } from './faceRefReader.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
+import { buildStartScenePrompt } from './brollStartScenePrompt.js';
 import { describeOmniFlashError, extractOmniFlashVideoBuffer, resolveGeminiApiKey, waitForOmniFlashInteraction } from './videoGeneration.js';
 
 // Plans VISAGE de la video B-roll : la persona regarde la camera, camera FIXE.
@@ -86,9 +87,11 @@ export function buildSpokenClipPrompt({ persona, say, action = '' }) {
 }
 
 /** Image de depart (UN appel Gemini) a partir de la fiche de reference de la persona. */
-export async function generateStartImage({ persona, generateImage = generateImageFromGeminiWithSafetyFallback, readSource = readImageSourceBuffer }) {
+export async function generateStartImage({ persona, scene = null, generateImage = generateImageFromGeminiWithSafetyFallback, readSource = readImageSourceBuffer }) {
   const asset = await readSource(persona.faceRefPath);
-  const inline = await generateImage(buildStartImagePrompt(persona), [
+  // Décor choisi (selfie, podcast, Pinterest) ; sans décor ou en « défaut », le texte historique (fond gris) est conservé.
+  const prompt = (scene && buildStartScenePrompt(scene, persona)) || buildStartImagePrompt(persona);
+  const inline = await generateImage(prompt, [
     { inlineData: { mimeType: asset.mimeType, data: asset.buffer.toString('base64') } },
   ], { model: BROLL_START_IMAGE_MODEL, aspectRatio: '9:16' });
   return { buffer: Buffer.from(inline.data, 'base64'), mimeType: inline.mimeType || 'image/png' };

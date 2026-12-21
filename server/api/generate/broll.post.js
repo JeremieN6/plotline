@@ -9,6 +9,7 @@ import { loadPersonaStyle } from '../../utils/facelessStyleStore.js';
 import { resolveVoiceChoice } from '../../utils/facelessVoiceChoice.js';
 import { resolveGeminiApiKey } from '../../utils/videoGeneration.js';
 import { isStartImageError, parseStartImage } from '../../utils/startImage.js';
+import { normalizeStartScene } from '../../utils/brollStartScene.js';
 
 // Plafond de securite : une demande dont l estimation depasse ce montant est refusee avant toute depense.
 const MAX_COST_USD = Number.isFinite(Number(process.env.BROLL_MAX_COST_USD)) && String(process.env.BROLL_MAX_COST_USD || '').trim() !== ''
@@ -45,6 +46,19 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     if (isStartImageError(error)) return fail(400, error.message);
     throw error;
+  }
+
+  const startScene = normalizeStartScene(body?.startScene);
+  if (body?.startScene?.preset === 'pinterest' && !startScene.sceneJson) {
+    return fail(400, 'Inspiration Pinterest : choisis d’abord une image et attends que la scène soit lue.');
+  }
+  if (startScene.preset === 'pinterest' && user.accountType !== 'INFLUENCER_CREATOR') {
+    return fail(403, 'L’inspiration Pinterest est réservée aux comptes influenceur.');
+  }
+  // La silhouette sert à la description corporelle injectée dans une scène Pinterest.
+  if (persona && startScene.preset === 'pinterest') {
+    const extra = await prisma.profile.findFirst({ where: { id: persona.id, userId: user.id }, select: { silhouette: true } });
+    persona = { ...persona, silhouette: extra?.silhouette };
   }
 
   const errors = validateBrollPlan(plan, { hasFaceRef: Boolean(persona?.faceRefPath) });
@@ -89,5 +103,6 @@ export default defineEventHandler(async (event) => {
     strategy,
     idea,
     startImage,
+    startScene,
   });
 });
