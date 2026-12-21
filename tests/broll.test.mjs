@@ -317,7 +317,7 @@ test('production : un plan parle n est pas synthetise, a son clip, sa piste audi
   assert.ok(prompts.some((prompt) => /Say the quoted text exactly once/.test(prompt) && /J’ai failli tout arrêter\./.test(prompt) && /chops an onion/.test(prompt)));
   assert.ok(prompts.some((prompt) => /mouth closed, no speech/.test(prompt)), 'les plans en voix off restent bouche fermee');
   // Piste audio du clip extraite, duree = parole mesuree + souffle, jamais plus que le clip.
-  assert.ok(log.some((entry) => entry[0] === 'ffmpeg' && entry[1] === 'parle-3.wav'));
+  assert.ok(log.some((entry) => entry[0] === 'ffmpeg' && entry[1] === 'parle-brut-3.wav'));
   assert.equal(result.durations[3], 3, 'parole + souffle = 3,2 s mais le clip (sonde a 3 s) plafonne');
   assert.deepEqual(result.spokenClips.map((entry) => entry.segment), [3]);
   assert.equal(result.estimate.spokenCount, 1);
@@ -557,4 +557,93 @@ test('la première image utilise le décor choisi ; sans décor, le texte histor
   assert.match(seen[0], /filming herself/);
   assert.match(seen[1], /Plain light grey seamless studio background/);
   assert.equal(seen[1], seen[2]);
+});
+
+test('selfie Kling : plan, durée 3 à 20 s, coût en unités, limite de plans', async () => {
+  const { planKlingVoiceClips, estimateBrollCost, validateBrollPlan, sanitizeBrollPlan, BROLL_SPEECH_MODES } = await import('../server/utils/brollPlan.js');
+  assert.ok(BROLL_SPEECH_MODES.klingvoice);
+  const plan = demoPlan();
+  plan.segments = plan.segments.map((seg, i) => (i === 0 ? { ...seg, kind: 'face', speech: 'klingvoice', say: "Ce maillot d'bain, une marque me l'a offert. En échange de trois posts sur Insta." } : seg));
+  assert.equal(sanitizeBrollPlan(plan).segments[0].speech, 'klingvoice');
+  const clips = planKlingVoiceClips(plan);
+  assert.equal(clips.length, 1);
+  assert.ok(clips[0].seconds >= 3 && clips[0].seconds <= 20);
+  const estimate = estimateBrollCost(plan);
+  assert.equal(estimate.klingVoiceCount, 1);
+  assert.ok(estimate.klingUnits > 0 && estimate.parts.klingVoice > 0);
+  const tooMany = { segments: Array.from({ length: 4 }, () => ({ kind: 'face', say: 'Une phrase assez longue pour le test.', speech: 'klingvoice', overlays: [] })) };
+  assert.ok(validateBrollPlan(tooMany, { hasFaceRef: true }).some((message) => /selfie Kling/.test(message)));
+});
+
+test('Kling Omni : corps de la demande, durée bornée, attente puis téléchargement, échecs lisibles', async () => {
+  const { buildKlingOmniBody, clampKlingSeconds, generateKlingSelfieClip } = await import('../server/utils/klingOmni.js');
+  assert.equal(clampKlingSeconds(1), 3);
+  assert.equal(clampKlingSeconds(7.2), 8);
+  assert.equal(clampKlingSeconds(99), 20);
+  const body = buildKlingOmniBody({ prompt: 'p', imageBase64: 'AAA', seconds: 7 });
+  assert.equal(body.settings.audio, 'native');
+  assert.equal(body.settings.aspect_ratio, '9:16');
+  assert.deepEqual(body.contents[1], { type: 'first_frame', url: 'AAA', id: 'image_1' });
+  const calls = [];
+  const request = async (url, options = {}) => {
+    calls.push(`${options.method || 'GET'} ${url.replace('https://api-singapore.klingai.com', '')}`);
+    if (url.endsWith('/omni-video/kling-4.0-flash')) return { json: async () => ({ code: 0, data: { id: 't1' } }) };
+    if (url.includes('/tasks?')) return { json: async () => ({ data: [{ status: 'succeeded', outputs: [{ type: 'video', url: 'https://cdn.test/v.mp4' }], usage: { output_duration: '7' } }] }) };
+    return { ok: true, arrayBuffer: async () => Buffer.from('mp4').buffer.slice(0, 3) };
+  };
+  const result = await generateKlingSelfieClip({ startImage: { buffer: Buffer.from('img') }, seconds: 7, prompt: 'p', apiKey: 'k', request, sleep: async () => {} });
+  assert.equal(result.outputSeconds, '7');
+  assert.deepEqual(calls.slice(0, 2), ['POST /omni-video/kling-4.0-flash', 'GET /tasks?task_ids=t1']);
+  await assert.rejects(generateKlingSelfieClip({ startImage: { buffer: Buffer.from('i') }, seconds: 5, prompt: 'p', apiKey: '' }), /KLINGAI_API_KEY_PLOTLINE/);
+  await assert.rejects(generateKlingSelfieClip({ startImage: { buffer: Buffer.from('i') }, seconds: 5, prompt: 'p', apiKey: 'k', request: async () => ({ json: async () => ({ code: 1102, message: 'Account balance not enough' }) }), sleep: async () => {} }), /Account balance not enough/);
+});
+
+test('isolation de la voix : envoi multipart, erreur lisible', async () => {
+  const { isolateVoice } = await import('../server/utils/elevenLabsIsolation.js');
+  let seen;
+  const out = await isolateVoice({ audioBuffer: Buffer.from('mp3'), apiKey: 'k', fetchImpl: async (url, options) => { seen = { url, key: options.headers['xi-api-key'], form: options.body instanceof FormData }; return { ok: true, arrayBuffer: async () => new Uint8Array(Buffer.from('voix')).buffer }; } });
+  assert.equal(out.toString(), 'voix');
+  assert.deepEqual(seen, { url: 'https://api.elevenlabs.io/v1/audio-isolation', key: 'k', form: true });
+  await assert.rejects(isolateVoice({ audioBuffer: Buffer.from('x'), apiKey: 'k', fetchImpl: async () => ({ ok: false, status: 401, text: async () => 'bad key' }) }), /401/);
+});
+
+test('prompt selfie Kling : selfie à la main, fond vivant, pas de musique, phrase citée ; masculin accordé', async () => {
+  const { buildKlingSelfiePrompt } = await import('../server/utils/brollFace.js');
+  const prompt = buildKlingSelfiePrompt({ persona: { gender: 'FEMALE' }, say: 'Salut.' });
+  assert.match(prompt, /handheld selfie/);
+  assert.match(prompt, /says in French.*"Salut\."/);
+  assert.match(prompt, /NOT steady/);
+  assert.match(prompt, /absolutely no background music/);
+  assert.ok(!/fixed camera|locked-off/i.test(prompt));
+  assert.match(buildKlingSelfiePrompt({ persona: { gender: 'MALE' }, say: 'Salut.' }), /films himself/);
+});
+
+test('production selfie Kling : clip Kling, voix isolée utilisée, échec d isolation non bloquant', async () => {
+  const mk = (isolate) => {
+    const log = [];
+    const deps = fakeDeps(log);
+    deps.generateKlingClip = async ({ seconds }) => { log.push(['kling', seconds]); return { video: Buffer.from('mp4'), outputSeconds: seconds }; };
+    deps.isolateVoice = isolate;
+    return { log, deps };
+  };
+  const plan = demoPlan();
+  plan.segments = plan.segments.map((seg, i) => (i === 0 ? { ...seg, kind: 'face', speech: 'klingvoice', say: "Ce maillot d'bain, une marque me l'a offert. En échange de trois posts sur Insta." } : seg));
+  const ok = mk(async () => { return Buffer.from('voix'); });
+  const resultOk = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps: ok.deps });
+  assert.deepEqual(resultOk.klingVoiceClips.map((c) => c.segment), [0]);
+  assert.ok(ok.log.some((entry) => entry[0] === 'kling'));
+  assert.ok(ok.log.some((entry) => entry[0] === 'ffmpeg' && /parle-iso-0\.wav/.test(entry[1])), 'la voix isolée est celle qui est utilisée');
+  assert.ok(!ok.log.some((entry) => entry[0] === 'voix' && /maillot/.test(entry[1])), 'aucune synthèse ElevenLabs pour ce plan');
+  const ko = mk(async () => { throw new Error('quota ElevenLabs'); });
+  const resultKo = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps: ko.deps });
+  assert.ok(resultKo.video, 'le clip déjà payé est livré même sans isolation');
+});
+
+test('décor selfie : tenue au choix (pull par défaut), valeur inconnue = défaut', async () => {
+  const { normalizeStartScene } = await import('../server/utils/brollStartScene.js');
+  const { buildStartScenePrompt } = await import('../server/utils/brollStartScenePrompt.js');
+  assert.equal(normalizeStartScene({ preset: 'selfie', params: {} }).params.tenue, 'knit_sweater');
+  assert.equal(normalizeStartScene({ preset: 'selfie', params: { tenue: 'bikini' } }).params.tenue, 'knit_sweater');
+  assert.match(buildStartScenePrompt({ preset: 'selfie', params: {} }), /knit sweater/);
+  assert.match(buildStartScenePrompt({ preset: 'selfie', params: { tenue: 'denim_jacket' } }), /denim jacket/);
 });

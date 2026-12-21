@@ -9,6 +9,7 @@ import { loadPersonaStyle } from '../../utils/facelessStyleStore.js';
 import { resolveVoiceChoice } from '../../utils/facelessVoiceChoice.js';
 import { resolveGeminiApiKey } from '../../utils/videoGeneration.js';
 import { isStartImageError, parseStartImage } from '../../utils/startImage.js';
+import { resolveKlingOmniKey } from '../../utils/klingOmni.js';
 import { normalizeStartScene } from '../../utils/brollStartScene.js';
 
 // Plafond de securite : une demande dont l estimation depasse ce montant est refusee avant toute depense.
@@ -69,6 +70,7 @@ export default defineEventHandler(async (event) => {
 
   if (!resolveElevenLabsApiKey()) return fail(503, 'ELEVEN_LABS_API_KEY non configuree');
   if (!resolveGeminiApiKey()) return fail(503, 'GEMINI_API_KEY non configuree');
+  if (plan.segments.some((segment) => segment.speech === 'klingvoice') && !resolveKlingOmniKey()) return fail(503, 'KLINGAI_API_KEY_PLOTLINE non configuree');
   // Les medias ne s enregistrent pas en developpement (base partagee) : on le dit AVANT de depenser quoi que ce soit.
   if (isDevWriteBlocked()) return fail(409, DEV_WRITE_BLOCKED_MESSAGE);
 

@@ -240,7 +240,7 @@ const pinterestAllowed = computed(() => authUser.value?.accountType === 'INFLUEN
 const estimate = computed(() => estimateBrollCost(plan.value || { segments: [] }, { strategy: faceStrategy.value, startImageProvided: startImageFiles.value.length > 0 }))
 const planErrors = computed(() => (plan.value ? validateBrollPlan(plan.value, { hasFaceRef: hasFaceRef.value }) : []))
 // Credits ElevenLabs : seules les phrases lues par la voix off comptent (un plan parle est dit par le modele video).
-const spokenChars = computed(() => (plan.value?.segments || []).filter((segment) => !(segment.kind === 'face' && segment.speech === 'spoken')).reduce((sum, segment) => sum + String(segment.say || '').length, 0))
+const spokenChars = computed(() => (plan.value?.segments || []).filter((segment) => !(segment.kind === 'face' && ['spoken', 'klingvoice'].includes(segment.speech))).reduce((sum, segment) => sum + String(segment.say || '').length, 0))
 const elapsedLabel = computed(() => {
   const seconds = Math.max(0, Math.round((now.value - startedAt.value) / 1000))
   return `${Math.floor(seconds / 60)} min ${String(seconds % 60).padStart(2, '0')} s`

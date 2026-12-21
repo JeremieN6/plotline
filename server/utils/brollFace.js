@@ -86,6 +86,26 @@ export function buildSpokenClipPrompt({ persona, say, action = '' }) {
   ].join(' ');
 }
 
+/**
+ * Clip « selfie parle » de Kling 4.0 Flash (son natif) : selfie a la main qui bouge un peu, fond vivant, voix seule.
+ * Le lieu et la tenue viennent de l image de depart. Valide en essai reel (2026-12-21) : visage fidele, francais correct,
+ * synchro bonne ; sans cette consigne le modele fige la camera, et il ajoute une musique (retiree ensuite par l isolation de la voix).
+ */
+export function buildKlingSelfiePrompt({ persona, say, action = '' }) {
+  const { subject } = pronounFor(persona);
+  const doing = String(action || '').trim();
+  return [
+    '@image_1 is the first frame of a handheld selfie video.',
+    `${subject} films ${subject === 'He' ? 'himself' : 'herself'} with a phone held at arm's length, in the place shown in the image, looks into the lens and says in French, in a casual spoken voice: "${String(say || '').trim()}".`,
+    'Natural lip sync.',
+    `The phone is NOT steady: gentle natural handheld shake, slight drift and small reframing as ${subject === 'He' ? 'he' : 'she'} talks, head and shoulders move naturally, blinking.`,
+    'The background is alive and moves with the phone: blurred passers-by, passing vehicles, wind in leaves and hair, shifting light.',
+    doing ? `Meanwhile ${doing}.` : '',
+    'Mouth fully visible at all times.',
+    'Audio: only the voice and soft ambient sound, absolutely no background music, no soundtrack. No subtitles, no on-screen text.',
+  ].filter(Boolean).join(' ');
+}
+
 /** Image de depart (UN appel Gemini) a partir de la fiche de reference de la persona. */
 export async function generateStartImage({ persona, scene = null, generateImage = generateImageFromGeminiWithSafetyFallback, readSource = readImageSourceBuffer }) {
   const asset = await readSource(persona.faceRefPath);

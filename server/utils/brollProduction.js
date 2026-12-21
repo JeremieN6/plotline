@@ -3,14 +3,16 @@ import { resolve as resolvePath } from 'node:path';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildFaceClipPrompt, buildLipSyncBaseClipPrompt, buildSpokenClipPrompt, generateFaceClip, generateStartImage } from './brollFace.js';
+import { buildFaceClipPrompt, buildKlingSelfiePrompt, buildLipSyncBaseClipPrompt, buildSpokenClipPrompt, generateFaceClip, generateStartImage } from './brollFace.js';
+import { isolateVoice } from './elevenLabsIsolation.js';
+import { generateKlingSelfieClip } from './klingOmni.js';
 import { lipSyncClip } from './klingLipSync.js';
 import {
   buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildGainArgs, buildImageSegmentArgs, buildLipSyncAudioArgs, buildMuxArgs,
   buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
 import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
-import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
+import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planKlingVoiceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { ELEVENLABS_DEFAULT_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
@@ -43,6 +45,8 @@ const defaultDeps = () => ({
   generateStartImage,
   generateFaceClip,
   lipSync: lipSyncClip,
+  generateKlingClip: generateKlingSelfieClip,
+  isolateVoice,
   runFfmpeg,
   probeDuration,
   measureLoudness,
@@ -77,7 +81,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     const segmentWords = [];
     for (let index = 0; index < segments.length; index += 1) {
       // Un plan PARLE a sa propre voix (celle du clip, voir plus bas) : rien a synthetiser ici.
-      if (segments[index].kind === 'face' && segments[index].speech === 'spoken') {
+      if (segments[index].kind === 'face' && ['spoken', 'klingvoice'].includes(segments[index].speech)) {
         voiceFiles.push(null);
         segmentWords.push([]);
         voiceSeconds.push(Math.max(0.8, estimateSegmentSeconds(segments[index].say) - 0.2));
@@ -94,6 +98,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     }
     const durations = voiceSeconds.map((value) => segmentSeconds(value));
     const spokenPlans = planSpokenClips(plan);
+    const klingVoicePlans = planKlingVoiceClips(plan);
     const lipSyncPlans = planLipSyncClips(plan, durations);
     const lipSyncFallbacks = [];
 
@@ -113,7 +118,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     const clips = planFaceClips(plan, durations, { strategy });
     const faceSources = {};
     let startImage = null;
-    if (clips.length || spokenPlans.length || lipSyncPlans.length) {
+    if (clips.length || spokenPlans.length || lipSyncPlans.length || klingVoicePlans.length) {
       if (!persona?.faceRefPath) throw new Error('Les plans visage demandent une persona avec fiche de référence.');
       onStep('image de départ');
       startImage = providedStartImage || await deps.generateStartImage({ persona, scene: startScene });
@@ -125,14 +130,25 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         for (const part of clips[c].parts) faceSources[part.index] = { file: file(`clip-${c}.mp4`), start: part.start };
       }
       // Plans PARLES : un clip chacun ; la duree du plan = la parole reelle du clip, sa piste audio remplace la voix off.
-      for (let s = 0; s < spokenPlans.length; s += 1) {
-        const { index, seconds } = spokenPlans[s];
-        onStep(`clip parlé ${s + 1}/${spokenPlans.length}`);
-        const prompt = buildSpokenClipPrompt({ persona, say: segments[index].say, action: segments[index].action });
-        const clipBuffer = await deps.generateFaceClip({ startImage, seconds, prompt });
+      // `isolate` : la voix est d abord separee de la musique que Kling ajoute a son son natif (ElevenLabs).
+      const placeSpokenClip = async (index, clipBuffer, { isolate = false } = {}) => {
         await deps.writeFile(file(`parle-${index}.mp4`), clipBuffer);
-        await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-${index}.mp4`), output: file(`parle-${index}.wav`) }));
-        await deps.runFfmpeg(buildSpeechTailTrimArgs({ input: file(`parle-${index}.wav`), output: file(`parle-fin-${index}.wav`) }));
+        const rawAudio = file(`parle-brut-${index}.wav`);
+        await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-${index}.mp4`), output: rawAudio }));
+        let audio = rawAudio;
+        if (isolate) {
+          try {
+            await deps.runFfmpeg(['-y', '-i', rawAudio, '-c:a', 'libmp3lame', '-q:a', '2', file(`parle-brut-${index}.mp3`)]);
+            const isolated = await deps.isolateVoice({ audioBuffer: await deps.readFile(file(`parle-brut-${index}.mp3`)) });
+            await deps.writeFile(file(`parle-voix-${index}.mp3`), isolated);
+            await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-voix-${index}.mp3`), output: file(`parle-iso-${index}.wav`) }));
+            audio = file(`parle-iso-${index}.wav`);
+          } catch (error) {
+            // Jamais bloquant : le clip est deja paye. La musique reste, et l echec est dit dans le journal.
+            console.warn(`[broll] isolation de la voix echouee pour le plan ${index + 1} : ${error?.message || error}`);
+          }
+        }
+        await deps.runFfmpeg(buildSpeechTailTrimArgs({ input: audio, output: file(`parle-fin-${index}.wav`) }));
         const speechEnd = await deps.probeDuration(file(`parle-fin-${index}.wav`));
         // Silence du DEBUT du clip : il est retire de la voix ET de l image au meme instant (la synchro labiale reste intacte).
         // Avant, il restait dans le plan : un blanc d environ 1 s avant la parole.
@@ -143,6 +159,21 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         durations[index] = Math.min(segmentSeconds(speechLength), Math.max(1, clipLength - head));
         voiceFiles[index] = await levelVoice(file(`parle-net-${index}.wav`), file(`parle-niveau-${index}.wav`));
         faceSources[index] = { file: file(`parle-${index}.mp4`), start: head };
+      };
+      for (let s = 0; s < spokenPlans.length; s += 1) {
+        const { index, seconds } = spokenPlans[s];
+        onStep(`clip parlé ${s + 1}/${spokenPlans.length}`);
+        const prompt = buildSpokenClipPrompt({ persona, say: segments[index].say, action: segments[index].action });
+        await placeSpokenClip(index, await deps.generateFaceClip({ startImage, seconds, prompt }));
+      }
+      // Plans SELFIE KLING : Kling 4.0 Flash dit la phrase (voix de Kling, francais, levres synchronisees), camera a la main.
+      for (let s = 0; s < klingVoicePlans.length; s += 1) {
+        const { index, seconds } = klingVoicePlans[s];
+        onStep(`clip selfie Kling ${s + 1}/${klingVoicePlans.length}`);
+        const prompt = buildKlingSelfiePrompt({ persona, say: segments[index].say, action: segments[index].action });
+        const generated = await deps.generateKlingClip({ startImage, seconds, prompt, log: (message) => onStep(`kling ${index + 1} : ${message}`) });
+        console.log(`[broll] plan ${index + 1} genere par Kling 4.0 Flash (${generated.outputSeconds ?? seconds} s factures)`);
+        await placeSpokenClip(index, generated.video, { isolate: true });
       }
     }
 
@@ -235,6 +266,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
       estimate: estimateBrollCost(plan, { strategy, durations, startImageProvided: Boolean(providedStartImage) }),
       faceClips: clips.map((clipInfo) => ({ seconds: clipInfo.seconds, segments: clipInfo.parts.map((part) => part.index) })),
       spokenClips: spokenPlans.map((entry) => ({ seconds: entry.seconds, segment: entry.index })),
+      klingVoiceClips: klingVoicePlans.map((entry) => ({ seconds: entry.seconds, segment: entry.index })),
       lipSyncClips: lipSyncPlans.map((entry) => ({ seconds: entry.seconds, segment: entry.index })),
       lipSyncFallbacks,
       layersError,

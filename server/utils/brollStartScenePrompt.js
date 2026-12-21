@@ -20,7 +20,7 @@ export function buildStartScenePrompt(scene, persona = {}) {
       ...HEAD,
       `She is ${optionText('selfie', 'lieu', chosen.params.lieu)}, filming herself at arm's length with a phone (the phone itself is NOT visible), framed from the top of the head to the upper chest, looking straight into the lens as if she is talking, mouth slightly open mid-sentence.`,
       optionText('selfie', 'accessoire', chosen.params.accessoire),
-      'A simple dark fitted top. Natural daylight or ambient light, natural phone-camera look with a slightly wide lens.',
+      `She wears ${optionText('selfie', 'tenue', chosen.params.tenue)}. Natural daylight or ambient light, natural phone-camera look with a slightly wide lens.`,
       ...TAIL,
     ].join(' ');
   }

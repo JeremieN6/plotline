@@ -18,11 +18,12 @@ export const BROLL_MAX_PROMPT = 500;
 export const BROLL_MAX_ACTION = 200;
 export const BROLL_MAX_SPOKEN_SEGMENTS = 3;
 export const BROLL_MAX_LIPSYNC_SEGMENTS = 3;
+export const BROLL_MAX_KLINGVOICE_SEGMENTS = 3;
 export const BROLL_MAX_OVERLAYS = 4;
 export const BROLL_MAX_OVERLAYS_PER_SEGMENT = 2;
 
 // Facon dont un plan visage est porte par le son.
-export const BROLL_SPEECH_MODES = { voiceover: 'Voix off', spoken: 'Parlé face caméra', lipsync: 'Parlé, même voix (synchro Kling)' };
+export const BROLL_SPEECH_MODES = { voiceover: 'Voix off', spoken: 'Parlé face caméra', lipsync: 'Parlé, même voix (synchro Kling)', klingvoice: 'Parlé selfie, voix Kling' };
 // Modele qui produit un plan visage. Omni Flash par defaut ; Kling est propose mais PAS branche (voir validateBrollPlan).
 export const BROLL_FACE_MODELS = { omni: 'Omni Flash', kling: 'Kling (pas encore disponible)' };
 
@@ -53,6 +54,9 @@ export const BROLL_COST = {
   spokenMarginSeconds: 1,
   // Synchro labiale Kling : tarif NON verifie (a lire dans la console Kling apres le premier essai : `final_unit_deduction`).
   lipSyncPerSecond: 0.12,
+  // Kling 4.0 Flash, son natif : 0,6 unite par seconde en 720p (doc Kling du 2026-12-21) ; 1 unite = environ 0,14 $ (deduit d un repere tiers, A VERIFIER).
+  klingUnitsPerSecond: 0.6,
+  klingUsdPerUnit: 0.14,
   minFaceClipSeconds: 3,
   maxFaceClipSeconds: 15,
 };
@@ -97,7 +101,7 @@ export function sanitizeBrollPlan(raw) {
         kind,
         say,
         action: clip(item?.action, BROLL_MAX_ACTION),
-        speech: item?.speech === 'spoken' ? 'spoken' : item?.speech === 'lipsync' ? 'lipsync' : 'voiceover',
+        speech: item?.speech === 'spoken' ? 'spoken' : item?.speech === 'lipsync' ? 'lipsync' : item?.speech === 'klingvoice' ? 'klingvoice' : 'voiceover',
         model: item?.model === 'kling' ? 'kling' : 'omni',
         overlays: sanitizeOverlays(item?.overlays),
       });
@@ -138,6 +142,8 @@ export function validateBrollPlan(plan, { hasFaceRef = false } = {}) {
   if (imageCount > BROLL_MAX_IMAGE_SEGMENTS) errors.push(`${BROLL_MAX_IMAGE_SEGMENTS} images au maximum.`);
   const spokenCount = segments.filter((segment) => segment.kind === 'face' && segment.speech === 'spoken').length;
   if (spokenCount > BROLL_MAX_SPOKEN_SEGMENTS) errors.push(`${BROLL_MAX_SPOKEN_SEGMENTS} plans parlés au maximum (chacun est un clip payant).`);
+  const klingVoiceCount = segments.filter((segment) => segment.kind === 'face' && segment.speech === 'klingvoice').length;
+  if (klingVoiceCount > BROLL_MAX_KLINGVOICE_SEGMENTS) errors.push(`${BROLL_MAX_KLINGVOICE_SEGMENTS} plans selfie Kling au maximum (chacun est un clip payant).`);
   const overlayTotal = segments.reduce((sum, segment) => sum + (segment.kind === 'face' ? (segment.overlays || []).length : 0), 0);
   if (overlayTotal > BROLL_MAX_OVERLAYS) errors.push(`${BROLL_MAX_OVERLAYS} incrustations au maximum (chacune est une image payante).`);
   const lipSyncCount = segments.filter((segment) => segment.kind === 'face' && segment.speech === 'lipsync').length;
@@ -187,7 +193,7 @@ export function planFaceClips(plan, durations, { strategy = 'single' } = {}) {
   const segments = Array.isArray(plan?.segments) ? plan.segments : [];
   const faces = segments
     .map((segment, index) => ({ segment, index }))
-    .filter((entry) => entry.segment.kind === 'face' && !['spoken', 'lipsync'].includes(entry.segment.speech))
+    .filter((entry) => entry.segment.kind === 'face' && !['spoken', 'lipsync', 'klingvoice'].includes(entry.segment.speech))
     .map((entry) => ({ index: entry.index, duration: Number(durations?.[entry.index]) || estimateSegmentSeconds(entry.segment.say) }));
   if (!faces.length) return [];
 
@@ -233,6 +239,14 @@ export function planSpokenClips(plan) {
     .map((entry) => ({ index: entry.index, seconds: spokenClipSeconds(entry.segment.say) }));
 }
 
+/** Plans visage « selfie Kling » (son natif de Kling 4.0 Flash) : un clip chacun, 3 a 20 s. [{ index, seconds }] */
+export function planKlingVoiceClips(plan) {
+  return (Array.isArray(plan?.segments) ? plan.segments : [])
+    .map((segment, index) => ({ segment, index }))
+    .filter((entry) => entry.segment.kind === 'face' && entry.segment.speech === 'klingvoice')
+    .map((entry) => ({ index: entry.index, seconds: Math.min(20, Math.max(3, Math.ceil(estimateSegmentSeconds(entry.segment.say) + BROLL_COST.spokenMarginSeconds))) }));
+}
+
 /** Plans visage a voix UNIQUE synchronisee (Kling) : un clip silencieux chacun, dure comme la voix. [{ index, seconds }] */
 export function planLipSyncClips(plan, durations = null) {
   return (Array.isArray(plan?.segments) ? plan.segments : [])
@@ -251,6 +265,7 @@ export function estimateBrollCost(plan, { strategy = 'single', durations = null,
   const clips = planFaceClips(plan, effective, { strategy });
   const spoken = planSpokenClips(plan);
   const lipSync = planLipSyncClips(plan, effective);
+  const klingVoice = planKlingVoiceClips(plan);
   const overlays = segments.reduce((sum, segment) => sum + (segment.kind === 'face' ? (segment.overlays || []).length : 0), 0);
   const images = segments.filter((segment) => segment.kind === 'image').length + overlays;
 
@@ -258,19 +273,24 @@ export function estimateBrollCost(plan, { strategy = 'single', durations = null,
   const faceClips = clips.reduce((sum, clipInfo) => sum + price(clipInfo.seconds), 0);
   const spokenClips = spoken.reduce((sum, clipInfo) => sum + price(clipInfo.seconds), 0);
   const lipSyncCost = lipSync.reduce((sum, clipInfo) => sum + price(clipInfo.seconds) + clipInfo.seconds * BROLL_COST.lipSyncPerSecond, 0);
+  const klingVoiceSeconds = klingVoice.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0);
+  const klingUnits = round2(klingVoiceSeconds * BROLL_COST.klingUnitsPerSecond);
+  const klingVoiceCost = klingUnits * BROLL_COST.klingUsdPerUnit;
   // Une image de depart importee ne coute rien.
-  const startImage = !startImageProvided && (clips.length || spoken.length || lipSync.length) ? BROLL_COST.startImage : 0;
+  const startImage = !startImageProvided && (clips.length || spoken.length || lipSync.length || klingVoice.length) ? BROLL_COST.startImage : 0;
   const imageCost = images * BROLL_COST.image;
   return {
     seconds: round2(effective.reduce((sum, value) => sum + value, 0)),
-    faceClipCount: clips.length + spoken.length + lipSync.length,
-    faceClipSeconds: clips.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0) + spoken.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0) + lipSync.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0),
+    faceClipCount: clips.length + spoken.length + lipSync.length + klingVoice.length,
+    faceClipSeconds: clips.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0) + spoken.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0) + lipSync.reduce((sum, clipInfo) => sum + clipInfo.seconds, 0) + klingVoiceSeconds,
+    klingVoiceCount: klingVoice.length,
+    klingUnits,
     lipSyncCount: lipSync.length,
     spokenCount: spoken.length,
     imageCount: images,
     overlayCount: overlays,
-    parts: { faceClips: round2(faceClips + spokenClips), spokenClips: round2(spokenClips), lipSync: round2(lipSyncCost), startImage: round2(startImage), images: round2(imageCost) },
-    usd: round2(faceClips + spokenClips + lipSyncCost + startImage + imageCost),
+    parts: { faceClips: round2(faceClips + spokenClips), spokenClips: round2(spokenClips), lipSync: round2(lipSyncCost), klingVoice: round2(klingVoiceCost), startImage: round2(startImage), images: round2(imageCost) },
+    usd: round2(faceClips + spokenClips + lipSyncCost + klingVoiceCost + startImage + imageCost),
   };
 }
 

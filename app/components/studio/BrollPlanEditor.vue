@@ -53,6 +53,9 @@
           <UiAlert v-if="segment.speech === 'spoken'" tone="info" title="Voix différente de la voix off">
             Sur ce plan, c’est le modèle vidéo qui dit la phrase : sa voix n’est pas celle d’ElevenLabs et le résultat n’est pas garanti (synchro des lèvres, voix). Un plan parlé coûte un clip dédié, environ 0,29 $ pour 4 s.
           </UiAlert>
+          <UiAlert v-if="segment.speech === 'klingvoice'" tone="info" title="Selfie parlé par Kling 4.0 Flash">
+            Kling génère le selfie à la main avec sa propre voix (français, lèvres synchronisées) ; la musique qu’il ajoute est retirée ensuite (isolation de la voix ElevenLabs, quelques crédits). Le lieu et la tenue viennent de l’image de départ. Coût pris sur le pack de ressources Kling, environ 0,6 unité par seconde.
+          </UiAlert>
           <UiAlert v-if="segment.speech === 'lipsync'" tone="info" title="Une seule voix, lèvres synchronisées par Kling">
             La voix ElevenLabs reste la voix de toute la vidéo ; Kling fait bouger les lèvres dessus. Coût en plus d’un clip visage (tarif Kling à vérifier). Phrase d’au moins 2 s. Si Kling échoue, le plan garde la voix off, bouche fermée.
           </UiAlert>
@@ -61,7 +64,7 @@
           </UiField>
         </div>
 
-        <UiField :label="segment.kind === 'face' && segment.speech === 'spoken' ? 'Phrase dite par la persona' : 'Phrase dite par la voix off'" :for-id="`broll-say-${index}`" :hint="sayHint(segment)">
+        <UiField :label="segment.kind === 'face' && ['spoken', 'klingvoice'].includes(segment.speech) ? 'Phrase dite par la persona' : 'Phrase dite par la voix off'" :for-id="`broll-say-${index}`" :hint="sayHint(segment)">
           <UiTextarea :id="`broll-say-${index}`" :model-value="segment.say" :rows="2" :maxlength="maxSay" @update:model-value="setSegment(index, 'say', $event)" />
         </UiField>
 

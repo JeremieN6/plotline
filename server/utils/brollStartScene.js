@@ -26,6 +26,15 @@ export const START_SCENE_PRESETS = {
         ],
       },
       {
+        key: 'tenue', label: 'Tenue', default: 'knit_sweater',
+        options: [
+          { id: 'knit_sweater', label: 'Pull en maille oversize', text: 'a cozy oversized light-grey knit sweater' },
+          { id: 'denim_jacket', label: 'Veste en jean', text: 'a light denim jacket over a simple white top' },
+          { id: 'puffer', label: 'Doudoune', text: 'a short beige puffer jacket' },
+          { id: 'fitted_top', label: 'Haut ajusté sombre', text: 'a simple dark fitted top' },
+        ],
+      },
+      {
         key: 'accessoire', label: 'Accessoire', default: 'cable_chin',
         options: [
           { id: 'cable_chin', label: 'Écouteur filaire, fil tenu sous le menton (bouche visible)', text: 'A white wired earbud is in one ear and its thin white cord hangs down. With her free hand she holds the cord at chin height, the small inline control box just BELOW her lips like a tiny microphone, her mouth fully visible, fingers natural and correctly formed.' },
