@@ -9,7 +9,7 @@ import { generateKlingSelfieClip } from './klingOmni.js';
 import { lipSyncClip } from './klingLipSync.js';
 import {
   buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildGainArgs, buildImageSegmentArgs, buildLipSyncAudioArgs, buildMuxArgs,
-  buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
+  buildFrameGrabArgs, buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
 import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
 import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planKlingVoiceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
@@ -159,6 +159,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         durations[index] = Math.min(segmentSeconds(speechLength), Math.max(1, clipLength - head));
         voiceFiles[index] = await levelVoice(file(`parle-net-${index}.wav`), file(`parle-niveau-${index}.wav`));
         faceSources[index] = { file: file(`parle-${index}.mp4`), start: head };
+        return { head, usedSeconds: durations[index] };
       };
       for (let s = 0; s < spokenPlans.length; s += 1) {
         const { index, seconds } = spokenPlans[s];
@@ -167,13 +168,28 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         await placeSpokenClip(index, await deps.generateFaceClip({ startImage, seconds, prompt }));
       }
       // Plans SELFIE KLING : Kling 4.0 Flash dit la phrase (voix de Kling, francais, levres synchronisees), camera a la main.
+      // Raccord : le clip suivant PART de la derniere image utile du clip precedent (meme lieu, meme tenue, meme lumiere),
+      // au lieu de reprendre l image de depart : la coupe entre deux plans ressemble a une vraie coupe de selfie, pas a un saut en arriere.
+      let chainImage = startImage;
       for (let s = 0; s < klingVoicePlans.length; s += 1) {
         const { index, seconds } = klingVoicePlans[s];
         onStep(`clip selfie Kling ${s + 1}/${klingVoicePlans.length}`);
         const prompt = buildKlingSelfiePrompt({ persona, say: segments[index].say, action: segments[index].action });
-        const generated = await deps.generateKlingClip({ startImage, seconds, prompt, log: (message) => onStep(`kling ${index + 1} : ${message}`) });
+        const generated = await deps.generateKlingClip({ startImage: chainImage, seconds, prompt, log: (message) => onStep(`kling ${index + 1} : ${message}`) });
         console.log(`[broll] plan ${index + 1} genere par Kling 4.0 Flash (${generated.outputSeconds ?? seconds} s factures)`);
-        await placeSpokenClip(index, generated.video, { isolate: true });
+        const placed = await placeSpokenClip(index, generated.video, { isolate: true });
+        if (s < klingVoicePlans.length - 1) {
+          try {
+            const frame = file(`parle-fin-image-${index}.jpg`);
+            await deps.runFfmpeg(buildFrameGrabArgs({ input: file(`parle-${index}.mp4`), at: Math.max(0, placed.head + placed.usedSeconds - 0.15), output: frame }));
+            const buffer = await deps.readFile(frame);
+            if (buffer?.length) chainImage = { buffer, mimeType: 'image/jpeg' };
+          } catch (error) {
+            // Sans cette image, le clip suivant repart de l image de depart : la video reste faisable.
+            console.warn(`[broll] raccord impossible apres le plan ${index + 1} : ${error?.message || error}`);
+            chainImage = startImage;
+          }
+        }
       }
     }
 

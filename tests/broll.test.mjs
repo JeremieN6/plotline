@@ -647,3 +647,25 @@ test('décor selfie : tenue au choix (pull par défaut), valeur inconnue = défa
   assert.match(buildStartScenePrompt({ preset: 'selfie', params: {} }), /knit sweater/);
   assert.match(buildStartScenePrompt({ preset: 'selfie', params: { tenue: 'denim_jacket' } }), /denim jacket/);
 });
+
+test('selfie Kling : le 2e clip part de la dernière image utile du 1er ; si l image manque, il repart de l image de départ', async () => {
+  const { buildFrameGrabArgs } = await import('../server/utils/brollFfmpeg.js');
+  const grab = buildFrameGrabArgs({ input: 'a.mp4', at: 4.2, output: 'f.jpg' });
+  assert.ok(grab.join(' ').includes('-ss 4.2 -i a.mp4 -frames:v 1') && grab[grab.length - 1] === 'f.jpg');
+  const run = async (grabFails) => {
+    const log = [];
+    const deps = fakeDeps(log);
+    deps.generateKlingClip = async ({ startImage }) => { log.push(['kling', startImage.buffer.toString()]); return { video: Buffer.from('mp4'), outputSeconds: 7 }; };
+    deps.isolateVoice = async () => Buffer.from('voix');
+    deps.readFile = async (name) => (/fin-image/.test(String(name)) ? Buffer.from('DERNIERE-IMAGE') : Buffer.from('final'));
+    const baseRun = deps.runFfmpeg;
+    deps.runFfmpeg = async (args) => { if (grabFails && /fin-image/.test(String(args[args.length - 1]))) throw new Error('ffmpeg'); return baseRun(args); };
+    const plan = demoPlan();
+    const say = "Une phrase assez longue pour que Kling la dise.";
+    plan.segments = plan.segments.map((seg, i) => (i === 0 || i === 3 ? { ...seg, kind: 'face', speech: 'klingvoice', say } : seg));
+    await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps });
+    return log.filter((entry) => entry[0] === 'kling').map((entry) => entry[1]);
+  };
+  assert.deepEqual(await run(false), ['s', 'DERNIERE-IMAGE']);
+  assert.deepEqual(await run(true), ['s', 's']);
+});

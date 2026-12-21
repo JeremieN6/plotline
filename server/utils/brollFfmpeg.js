@@ -31,6 +31,11 @@ export function buildVoiceTrimArgs({ input, output }) {
   return [...quiet, '-i', input, '-af', filter, '-ac', '1', output];
 }
 
+/** Une image (jpeg) du clip a l instant `at` : sert de premiere image au clip suivant, pour que deux clips se raccordent. */
+export function buildFrameGrabArgs({ input, at, output }) {
+  return [...quiet, '-ss', String(Math.max(0, Number(at) || 0)), '-i', input, '-frames:v', '1', '-q:v', '2', output];
+}
+
 /** Piste audio d un clip visage PARLE (la voix d Omni Flash), mono 44,1 kHz, niveau ramene vers celui d une voix off. */
 export function buildClipAudioArgs({ input, output }) {
   return [...quiet, '-i', input, '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100', '-ac', '1', output];
