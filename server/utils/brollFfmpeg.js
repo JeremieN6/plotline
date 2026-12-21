@@ -45,6 +45,41 @@ export function buildSpeechTailTrimArgs({ input, output }) {
   return [...quiet, '-i', input, '-af', filter, '-ac', '1', output];
 }
 
+// Niveau cible de TOUTES les voix de la video (voix off et voix des plans parles) : sans lui, un plan parle sort jusqu a 4 dB plus fort.
+export const VOICE_TARGET_LUFS = -18;
+const MAX_GAIN_DB = 12;
+
+/** Gain (dB) qui ramene un niveau mesure (LUFS) vers la cible, borne ; 0 si la mesure est inutilisable. Pur. */
+export function gainToTarget(measuredLufs, target = VOICE_TARGET_LUFS) {
+  if (measuredLufs === null || measuredLufs === undefined) return 0;
+  const measured = Number(measuredLufs);
+  if (!Number.isFinite(measured) || measured < -60) return 0;
+  return Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, target - measured));
+}
+
+/** Lit le niveau integre (LUFS) dans la sortie d une passe `loudnorm=print_format=json`. Pur ; null si introuvable. */
+export function parseLoudnorm(stderr) {
+  const match = /"input_i"\s*:\s*"(-?[0-9.]+|-inf)"/.exec(String(stderr || ''));
+  if (!match) return null;
+  const value = Number(match[1]);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** Passe de mesure du niveau d une piste (aucun fichier ecrit). */
+export function buildLoudnessProbeArgs({ input }) {
+  return ['-hide_banner', '-nostats', '-y', '-i', input, '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json', '-f', 'null', '-'];
+}
+
+/** Applique un gain (dB) sans jamais depasser la crete autorisee. */
+export function buildGainArgs({ input, gainDb, output }) {
+  return [...quiet, '-i', input, '-af', `volume=${Number(gainDb).toFixed(2)}dB,alimiter=limit=0.89`, '-ac', '1', output];
+}
+
+/** Voix envoyee a Kling : mp3 mono, rallongee de silence jusqu a `minSeconds` (Kling refuse moins de 2 s d audio). */
+export function buildLipSyncAudioArgs({ input, output, minSeconds = 2.1 }) {
+  return [...quiet, '-i', input, '-af', `apad=whole_dur=${seconds(minSeconds)}`, '-ac', '1', '-b:a', '128k', output];
+}
+
 /** Tranche d un clip visage : le debut est gardee, le cadrage ne change jamais (aucun zoom, aucun recadrage). */
 export function buildFaceSegmentArgs({ input, start = 0, duration, output }) {
   return [
@@ -119,23 +154,32 @@ export function buildConcatList(files) {
   return files.map((file) => `file '${String(file).replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n') + '\n';
 }
 
-function run(binary, args) {
+function run(binary, args, { capture = false, cwd } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(binary, args, { windowsHide: true });
+    const child = spawn(binary, args, { windowsHide: true, ...(cwd ? { cwd } : {}) });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (chunk) => { stdout += chunk; });
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.on('error', reject);
     child.on('close', (code) => {
-      if (code === 0) resolve(stdout);
+      if (code === 0) resolve(capture ? stderr : stdout);
       else reject(new Error(`ffmpeg a echoue (code ${code}) : ${stderr.trim().slice(-400)}`));
     });
   });
 }
 
-export function runFfmpeg(args) {
-  return run(resolveFfmpegPaths().ffmpegPath, args);
+export function runFfmpeg(args, options = {}) {
+  return run(resolveFfmpegPaths().ffmpegPath, args, options);
+}
+
+/** Niveau integre (LUFS) d un fichier audio, ou null si la mesure echoue. */
+export async function measureLoudness(file) {
+  try {
+    return parseLoudnorm(await run(resolveFfmpegPaths().ffmpegPath, buildLoudnessProbeArgs({ input: file }), { capture: true }));
+  } catch {
+    return null;
+  }
 }
 
 /** Duree d un fichier audio ou video, en secondes. */

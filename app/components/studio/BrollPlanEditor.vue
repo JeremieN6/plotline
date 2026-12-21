@@ -9,6 +9,14 @@
       </UiField>
     </div>
 
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-ui-card border border-ui-line bg-ui-surface px-4 py-3">
+      <div class="min-w-0">
+        <p class="text-sm font-semibold text-ui-ink">Sous-titres jaunes</p>
+        <p class="text-xs text-ui-ink-muted">Posés sur la vidéo terminée, calés sur la voix. Ne marchent pas sur les plans « parlé face caméra » (voix du modèle).</p>
+      </div>
+      <UiSwitch :model-value="Boolean(modelValue.subtitles)" label="Sous-titres jaunes" @update:model-value="setTop('subtitles', $event)" />
+    </div>
+
     <ol class="space-y-3">
       <li
         v-for="(segment, index) in modelValue.segments"
@@ -45,6 +53,9 @@
           <UiAlert v-if="segment.speech === 'spoken'" tone="info" title="Voix différente de la voix off">
             Sur ce plan, c’est le modèle vidéo qui dit la phrase : sa voix n’est pas celle d’ElevenLabs et le résultat n’est pas garanti (synchro des lèvres, voix). Un plan parlé coûte un clip dédié, environ 0,29 $ pour 4 s.
           </UiAlert>
+          <UiAlert v-if="segment.speech === 'lipsync'" tone="info" title="Une seule voix, lèvres synchronisées par Kling">
+            La voix ElevenLabs reste la voix de toute la vidéo ; Kling fait bouger les lèvres dessus. Coût en plus d’un clip visage (tarif Kling à vérifier). Phrase d’au moins 2 s. Si Kling échoue, le plan garde la voix off, bouche fermée.
+          </UiAlert>
           <UiField label="Modèle du plan" :for-id="`broll-model-${index}`">
             <UiSelect :id="`broll-model-${index}`" :model-value="segment.model || 'omni'" :options="modelOptions" @update:model-value="setSegment(index, 'model', $event)" />
           </UiField>
@@ -62,6 +73,19 @@
         >
           <UiInput :id="`broll-action-${index}`" :model-value="segment.action" @update:model-value="setSegment(index, 'action', $event)" />
         </UiField>
+
+        <div v-if="segment.kind === 'face'" class="space-y-2">
+          <div v-for="(overlay, k) in segment.overlays || []" :key="k" class="grid gap-2 rounded-ui-ctl border border-ui-line-soft p-3 sm:grid-cols-[1fr_2fr_auto]">
+            <UiField :label="`Incrustation ${k + 1} : mot déclencheur`" :for-id="`broll-ov-cue-${index}-${k}`" hint="Un mot de la phrase. Vide = au début.">
+              <UiInput :id="`broll-ov-cue-${index}-${k}`" :model-value="overlay.cue" @update:model-value="setOverlay(index, k, 'cue', $event)" />
+            </UiField>
+            <UiField label="Image (en anglais, objet ou décor, jamais de personne)" :for-id="`broll-ov-img-${index}-${k}`">
+              <UiInput :id="`broll-ov-img-${index}-${k}`" :model-value="overlay.imagePrompt" @update:model-value="setOverlay(index, k, 'imagePrompt', $event)" />
+            </UiField>
+            <div class="flex items-end"><UiButton variant="ghost" size="sm" @click="removeOverlay(index, k)">Retirer</UiButton></div>
+          </div>
+          <UiButton v-if="(segment.overlays || []).length < maxOverlaysPerSegment" variant="ghost" size="sm" @click="addOverlay(index)">Ajouter une petite image par-dessus (environ 0,05 $)</UiButton>
+        </div>
 
         <template v-else>
           <UiField label="Image à générer (en anglais)" :for-id="`broll-image-${index}`" hint="Un objet ou un décor concret. Jamais de personne, de texte ni de logo : le modèle les dessine mal.">
@@ -83,7 +107,7 @@
 </template>
 
 <script setup>
-import { BROLL_FACE_MODELS, BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
+import { BROLL_FACE_MODELS, BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -92,6 +116,7 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const maxSay = BROLL_MAX_SAY
+const maxOverlaysPerSegment = BROLL_MAX_OVERLAYS_PER_SEGMENT
 const maxPrompt = BROLL_MAX_PROMPT
 const kindOptions = [
   { value: 'face', label: 'Visage' },
@@ -133,6 +158,9 @@ function move(index, delta) {
     plan.segments.splice(target, 0, item)
   })
 }
+const setOverlay = (index, k, key, value) => update((plan) => { plan.segments[index].overlays[k][key] = value })
+const addOverlay = (index) => update((plan) => { plan.segments[index].overlays = [...(plan.segments[index].overlays || []), { cue: '', imagePrompt: '', seconds: 2.4 }] })
+const removeOverlay = (index, k) => update((plan) => { plan.segments[index].overlays.splice(k, 1) })
 const remove = (index) => update((plan) => { plan.segments.splice(index, 1) })
 function add(kind) {
   update((plan) => {

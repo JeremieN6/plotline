@@ -36,6 +36,15 @@
               <UiSelect id="broll-voice" v-model="voiceKey" :options="voiceOptions" />
             </UiField>
           </div>
+          <StudioAttachmentField
+            v-if="hasFaceRef"
+            v-model="startImageFiles"
+            :disabled="generating"
+            images-only
+            :max="1"
+            label="Image de départ des plans visage (optionnel)"
+            hint="Importe l’image qui sera la première image de la vidéo : visage, tenue, décor et accessoires y sont déjà. Sans elle, une image est générée depuis la fiche de la persona (environ 0,14 $)."
+          />
           <p v-if="profileId && !hasFaceRef" class="text-xs text-ui-ink-muted">
             Cette persona n’a pas de fiche de référence : la vidéo ne comportera que des plans image.
           </p>
@@ -218,7 +227,8 @@ watch(profileId, async (id) => {
 
 const strategyOptions = Object.entries(BROLL_FACE_STRATEGIES).map(([value, label]) => ({ value, label }))
 const faceCount = computed(() => (plan.value?.segments || []).filter((segment) => segment.kind === 'face').length)
-const estimate = computed(() => estimateBrollCost(plan.value || { segments: [] }, { strategy: faceStrategy.value }))
+const startImageFiles = ref([])
+const estimate = computed(() => estimateBrollCost(plan.value || { segments: [] }, { strategy: faceStrategy.value, startImageProvided: startImageFiles.value.length > 0 }))
 const planErrors = computed(() => (plan.value ? validateBrollPlan(plan.value, { hasFaceRef: hasFaceRef.value }) : []))
 // Credits ElevenLabs : seules les phrases lues par la voix off comptent (un plan parle est dit par le modele video).
 const spokenChars = computed(() => (plan.value?.segments || []).filter((segment) => !(segment.kind === 'face' && segment.speech === 'spoken')).reduce((sum, segment) => sum + String(segment.say || '').length, 0))
@@ -331,6 +341,7 @@ async function generate() {
         plan: plan.value,
         profileId: profileId.value,
         faceStrategy: faceStrategy.value,
+        startImage: startImageFiles.value[0] ? { data: startImageFiles.value[0].data } : undefined,
         confirmCost: true,
         ...parseVoice(),
       },

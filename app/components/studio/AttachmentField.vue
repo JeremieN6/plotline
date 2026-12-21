@@ -1,7 +1,8 @@
 <template>
   <div class="font-ui">
-    <label :for="inputId" class="text-[13px] font-semibold text-ui-ink">Fichiers de référence (optionnel)</label>
-    <p class="mt-0.5 text-xs text-ui-ink-muted">
+    <label :for="inputId" class="text-[13px] font-semibold text-ui-ink">{{ label || 'Fichiers de référence (optionnel)' }}</label>
+    <p v-if="hint" class="mt-0.5 text-xs text-ui-ink-muted">{{ hint }}</p>
+    <p v-else class="mt-0.5 text-xs text-ui-ink-muted">
       Images, PDF ou textes que Claude lit pour écrire le prompt : moodboard, produit, charte, brief.
       {{ limits.maxFiles }} fichiers au maximum, {{ sizeLabel(limits.maxImageBytes) }} par image, {{ sizeLabel(limits.maxPdfBytes) }} par PDF.
     </p>
@@ -10,10 +11,10 @@
       :id="inputId"
       ref="inputRef"
       type="file"
-      multiple
-      accept="image/*,application/pdf,.pdf,.txt,.md,text/plain,text/markdown"
+      :multiple="maxFiles > 1"
+      :accept="imagesOnly ? 'image/jpeg,image/png,image/webp' : 'image/*,application/pdf,.pdf,.txt,.md,text/plain,text/markdown'"
       class="mt-2 block w-full text-sm text-ui-ink-2 file:mr-3 file:h-10 file:cursor-pointer file:rounded-ui-ctl file:border file:border-ui-line-input file:bg-ui-surface file:px-4 file:text-sm file:font-semibold file:text-ui-ink hover:file:bg-ui-subtle"
-      :disabled="disabled || busy || modelValue.length >= limits.maxFiles"
+      :disabled="disabled || busy || modelValue.length >= maxFiles"
       @change="onPick"
     >
 
@@ -37,7 +38,7 @@
     </ul>
 
     <p v-if="modelValue.length" class="mt-2 font-ui-mono text-xs font-medium text-ui-ink-muted">
-      {{ modelValue.length }}/{{ limits.maxFiles }} fichiers · {{ formatAttachmentSize(totalBytes) }} / {{ sizeLabel(limits.maxTotalBytes) }}
+      {{ modelValue.length }}/{{ maxFiles }} fichiers · {{ formatAttachmentSize(totalBytes) }} / {{ sizeLabel(limits.maxTotalBytes) }}
     </p>
   </div>
 </template>
@@ -46,10 +47,16 @@
 const props = defineProps({
   modelValue: { type: Array, default: () => [] },
   disabled: { type: Boolean, default: false },
+  // Reglages pour un usage « une seule image » (ex. image de depart d une video) ; les valeurs par defaut ne changent rien.
+  label: { type: String, default: '' },
+  hint: { type: String, default: '' },
+  imagesOnly: { type: Boolean, default: false },
+  max: { type: Number, default: 0 },
 })
 const emit = defineEmits(['update:modelValue'])
 
 const limits = PROMPT_ATTACHMENT_LIMITS
+const maxFiles = computed(() => props.max || limits.maxFiles)
 const inputId = `attachments-${useId()}`
 const inputRef = ref(null)
 const busy = ref(false)
@@ -108,6 +115,7 @@ async function prepare(file) {
   if (file.type.startsWith('image/')) {
     return { name, kind: 'image', ...(await compressImage(file, name)) }
   }
+  if (props.imagesOnly) throw new Error(`« ${name} » n'est pas une image (JPG, PNG ou WebP).`)
 
   if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
     if (file.size > limits.maxPdfBytes) throw new Error(`« ${name} » est trop lourd (${sizeLabel(limits.maxPdfBytes)} maximum par PDF).`)
@@ -137,8 +145,8 @@ async function onPick(event) {
   const problems = []
 
   for (const file of picked) {
-    if (next.length >= limits.maxFiles) {
-      problems.push(`${limits.maxFiles} fichiers au maximum : les suivants sont ignorés.`)
+    if (next.length >= maxFiles.value) {
+      problems.push(`${maxFiles.value} fichier(s) au maximum : les suivants sont ignorés.`)
       break
     }
     try {

@@ -1,13 +1,16 @@
 import fs from 'node:fs/promises';
+import { resolve as resolvePath } from 'node:path';
 import os from 'node:os';
 import path from 'node:path';
 
-import { buildFaceClipPrompt, buildSpokenClipPrompt, generateFaceClip, generateStartImage } from './brollFace.js';
+import { buildFaceClipPrompt, buildLipSyncBaseClipPrompt, buildSpokenClipPrompt, generateFaceClip, generateStartImage } from './brollFace.js';
+import { lipSyncClip } from './klingLipSync.js';
 import {
-  buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildImageSegmentArgs, buildMuxArgs, buildSpeechTailTrimArgs,
-  buildVoiceTrimArgs, probeDuration, runFfmpeg,
+  buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildGainArgs, buildImageSegmentArgs, buildLipSyncAudioArgs, buildMuxArgs,
+  buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
-import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
+import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
+import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { ELEVENLABS_DEFAULT_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
@@ -31,13 +34,18 @@ export function buildImagePrompt(segment) {
   return [IMAGE_STYLE, MOTION_COMPOSITION[segment.motion] || '', segment.imagePrompt].filter(Boolean).join(' ');
 }
 
+const OVERLAY_STYLE = 'Clean photorealistic close-up photo, soft natural light, simple uncluttered background, square composition, no people, no faces, absolutely no text, no letters, no numbers, no logos.';
+export const buildOverlayImagePrompt = (description) => [OVERLAY_STYLE, String(description || '').trim()].filter(Boolean).join(' ');
+
 const defaultDeps = () => ({
   synthesize: synthesizeWithTimestamps,
   generateImage: generateImageFromGeminiWithSafetyFallback,
   generateStartImage,
   generateFaceClip,
+  lipSync: lipSyncClip,
   runFfmpeg,
   probeDuration,
+  measureLoudness,
   readFile: fs.readFile,
   writeFile: fs.writeFile,
 });
@@ -47,32 +55,47 @@ const defaultDeps = () => ({
  * Ordre voulu : d abord ce qui coute peu (voix, images), ensuite les clips visage (le poste le plus cher),
  * pour qu un echec bon marche ne fasse pas depenser inutilement le plus cher.
  */
-export async function produceBrollVideo({ plan, persona = null, voiceId, strategy = 'single', onStep = () => {}, deps: overrides = {} } = {}) {
+export async function produceBrollVideo({ plan, persona = null, voiceId, strategy = 'single', startImage: providedStartImage = null, onStep = () => {}, deps: overrides = {} } = {}) {
   const deps = { ...defaultDeps(), ...overrides };
   const segments = plan.segments;
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'broll-'));
   const file = (name) => path.join(workDir, name);
+
+  // Ramene une voix au niveau commun ; sans mesure exploitable, le fichier reste tel quel.
+  const levelVoice = async (input, output) => {
+    const gain = gainToTarget(await deps.measureLoudness(input));
+    if (Math.abs(gain) < 0.3) return input;
+    await deps.runFfmpeg(buildGainArgs({ input, gainDb: gain, output }));
+    return output;
+  };
 
   try {
     // 1. Voix : une synthese par phrase, silences de debut et de fin retires, puis la duree de chaque plan.
     onStep('voix');
     const voiceFiles = [];
     const voiceSeconds = [];
+    const segmentWords = [];
     for (let index = 0; index < segments.length; index += 1) {
       // Un plan PARLE a sa propre voix (celle du clip, voir plus bas) : rien a synthetiser ici.
       if (segments[index].kind === 'face' && segments[index].speech === 'spoken') {
         voiceFiles.push(null);
+        segmentWords.push([]);
         voiceSeconds.push(Math.max(0.8, estimateSegmentSeconds(segments[index].say) - 0.2));
         continue;
       }
       const synthesis = await deps.synthesize({ text: segments[index].say, voiceId, modelId: ELEVENLABS_DEFAULT_MODEL });
+      // Temps des mots recales sur la voix rognee (le silence du debut retire laisse environ 0,04 s avant le premier mot).
+      const lead = Math.max(0, (synthesis.words?.[0]?.start ?? 0) - 0.04);
+      segmentWords.push((synthesis.words || []).map((word) => ({ text: word.text, start: Math.max(0, word.start - lead), end: Math.max(0, word.end - lead) })));
       await deps.writeFile(file(`voix-${index}.mp3`), synthesis.audio);
       await deps.runFfmpeg(buildVoiceTrimArgs({ input: file(`voix-${index}.mp3`), output: file(`voix-${index}.wav`) }));
-      voiceFiles.push(file(`voix-${index}.wav`));
+      voiceFiles.push(await levelVoice(file(`voix-${index}.wav`), file(`voix-niveau-${index}.wav`)));
       voiceSeconds.push(await deps.probeDuration(file(`voix-${index}.wav`)));
     }
     const durations = voiceSeconds.map((value) => segmentSeconds(value));
     const spokenPlans = planSpokenClips(plan);
+    const lipSyncPlans = planLipSyncClips(plan, durations);
+    const lipSyncFallbacks = [];
 
     // 2. Images des plans de coupe.
     const imageFiles = {};
@@ -89,10 +112,11 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     // 3. Plans visage : une image de depart, puis un clip par groupe de plans.
     const clips = planFaceClips(plan, durations, { strategy });
     const faceSources = {};
-    if (clips.length || spokenPlans.length) {
+    let startImage = null;
+    if (clips.length || spokenPlans.length || lipSyncPlans.length) {
       if (!persona?.faceRefPath) throw new Error('Les plans visage demandent une persona avec fiche de référence.');
       onStep('image de départ');
-      const startImage = await deps.generateStartImage({ persona });
+      startImage = providedStartImage || await deps.generateStartImage({ persona });
       for (let c = 0; c < clips.length; c += 1) {
         onStep(`clip visage ${c + 1}/${clips.length}`);
         const prompt = buildFaceClipPrompt({ persona, parts: clips[c].parts.map((part) => ({ ...part, action: segments[part.index].action })) });
@@ -110,10 +134,38 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-${index}.mp4`), output: file(`parle-${index}.wav`) }));
         await deps.runFfmpeg(buildSpeechTailTrimArgs({ input: file(`parle-${index}.wav`), output: file(`parle-fin-${index}.wav`) }));
         const speechEnd = await deps.probeDuration(file(`parle-fin-${index}.wav`));
+        // Silence du DEBUT du clip : il est retire de la voix ET de l image au meme instant (la synchro labiale reste intacte).
+        // Avant, il restait dans le plan : un blanc d environ 1 s avant la parole.
+        await deps.runFfmpeg(buildVoiceTrimArgs({ input: file(`parle-fin-${index}.wav`), output: file(`parle-net-${index}.wav`) }));
+        const speechLength = await deps.probeDuration(file(`parle-net-${index}.wav`));
         const clipLength = await deps.probeDuration(file(`parle-${index}.mp4`));
-        durations[index] = Math.min(segmentSeconds(speechEnd), Math.max(1, clipLength));
-        voiceFiles[index] = file(`parle-${index}.wav`);
-        faceSources[index] = { file: file(`parle-${index}.mp4`), start: 0 };
+        const head = Math.max(0, Math.min(speechEnd - speechLength, clipLength - 1));
+        durations[index] = Math.min(segmentSeconds(speechLength), Math.max(1, clipLength - head));
+        voiceFiles[index] = await levelVoice(file(`parle-net-${index}.wav`), file(`parle-niveau-${index}.wav`));
+        faceSources[index] = { file: file(`parle-${index}.mp4`), start: head };
+      }
+    }
+
+    // 3 bis. Plans SYNCHRONISES : un clip silencieux, puis Kling fait dire la voix ElevenLabs (une seule voix dans la video).
+    //        Si Kling echoue, le plan reste montable : le clip silencieux (bouche fermee) sert de voix off, et l echec est signale.
+    for (let s = 0; s < lipSyncPlans.length; s += 1) {
+      const { index, seconds } = lipSyncPlans[s];
+      onStep(`clip synchronisé ${s + 1}/${lipSyncPlans.length}`);
+      const prompt = buildLipSyncBaseClipPrompt({ persona, action: segments[index].action });
+      const silent = await deps.generateFaceClip({ startImage, seconds, prompt });
+      await deps.writeFile(file(`sync-base-${index}.mp4`), silent);
+      faceSources[index] = { file: file(`sync-base-${index}.mp4`), start: 0 };
+      try {
+        await deps.runFfmpeg(buildLipSyncAudioArgs({ input: voiceFiles[index], output: file(`sync-voix-${index}.mp3`) }));
+        const audioSeconds = Math.max(await deps.probeDuration(voiceFiles[index]), 2.1);
+        const audioBuffer = await deps.readFile(file(`sync-voix-${index}.mp3`));
+        const synced = await deps.lipSync({ videoBuffer: silent, audioBuffer, audioSeconds, log: (message) => onStep(`kling ${index + 1} : ${message}`) });
+        await deps.writeFile(file(`sync-${index}.mp4`), synced.video);
+        faceSources[index] = { file: file(`sync-${index}.mp4`), start: 0 };
+        console.log(`[broll] plan ${index + 1} synchronise par Kling (unites facturees : ${synced.unitDeduction ?? 'inconnu'})`);
+      } catch (error) {
+        console.warn(`[broll] synchro Kling echouee pour le plan ${index + 1} : ${error?.message || error}`);
+        lipSyncFallbacks.push({ segment: index, message: String(error?.message || error).slice(0, 300) });
       }
     }
 
@@ -134,16 +186,58 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     await deps.runFfmpeg(buildConcatArgs({ listFile: file('liste.txt'), output: file('muet.mp4') }));
     await deps.runFfmpeg(buildAudioArgs({ voiceFiles, durations, output: file('voix.m4a') }));
     await deps.runFfmpeg(buildMuxArgs({ video: file('muet.mp4'), audio: file('voix.m4a'), output: file('final.mp4') }));
-    const video = await deps.readFile(file('final.mp4'));
+    let finalFile = file('final.mp4');
+    let layersError = '';
+
+    // 5. Calques : sous-titres jaunes et incrustations. Jamais bloquant : la video deja payee est livree telle quelle si ca echoue.
+    const overlayJobs = [];
+    segments.forEach((segment, index) => {
+      if (segment.kind === 'face') (segment.overlays || []).forEach((overlay) => overlayJobs.push({ ...overlay, index }));
+    });
+    if (plan.subtitles || overlayJobs.length) {
+      try {
+        onStep('calques');
+        const starts = [];
+        durations.reduce((offset, value, index) => { starts[index] = offset; return offset + value; }, 0);
+        const total = durations.reduce((sum, value) => sum + value, 0);
+        const absolute = segmentWords.map((words, index) => words.map((word) => ({ ...word, start: word.start + starts[index], end: word.end + starts[index] })));
+        const images = [];
+        const windows = [];
+        for (let k = 0; k < overlayJobs.length; k += 1) {
+          const job = overlayJobs[k];
+          onStep(`incrustation ${k + 1}/${overlayJobs.length}`);
+          const inline = await deps.generateImage(buildOverlayImagePrompt(job.imagePrompt), [], { aspectRatio: '1:1' });
+          const extension = /png/i.test(inline.mimeType || '') ? 'png' : /webp/i.test(inline.mimeType || '') ? 'webp' : 'jpg';
+          await deps.writeFile(file(`incrustation-${k}.${extension}`), Buffer.from(inline.data, 'base64'));
+          images.push(`incrustation-${k}.${extension}`);
+          const phraseWords = absolute[job.index]?.length ? absolute[job.index] : [{ text: '', start: starts[job.index] || 0, end: starts[job.index] || 0 }];
+          windows.push(overlayWindow({ cue: job.cue, seconds: job.seconds, words: phraseWords, videoSeconds: total }));
+        }
+        const chunks = plan.subtitles ? chunkWords(absolute.flat()) : [];
+        await deps.writeFile(file('sous-titres.ass'), buildAssFile({ chunks }));
+        await fs.copyFile(resolvePath(process.cwd(), 'resources/faceless/fonts/InterTight.ttf'), file('InterTight.ttf'));
+        await deps.runFfmpeg(buildLayerArgs({
+          video: 'final.mp4', images, windows, subtitleFile: chunks.length ? 'sous-titres.ass' : '', fontsDir: '.', output: 'calques.mp4', width: 720, height: 1280,
+        }), { cwd: workDir });
+        finalFile = file('calques.mp4');
+      } catch (error) {
+        layersError = String(error?.message || error).slice(0, 300);
+        console.warn(`[broll] calques non poses : ${layersError}`);
+      }
+    }
+    const video = await deps.readFile(finalFile);
 
     const total = durations.reduce((sum, value) => sum + value, 0);
     return {
       video,
       durations,
       duration: total,
-      estimate: estimateBrollCost(plan, { strategy, durations }),
+      estimate: estimateBrollCost(plan, { strategy, durations, startImageProvided: Boolean(providedStartImage) }),
       faceClips: clips.map((clipInfo) => ({ seconds: clipInfo.seconds, segments: clipInfo.parts.map((part) => part.index) })),
       spokenClips: spokenPlans.map((entry) => ({ seconds: entry.seconds, segment: entry.index })),
+      lipSyncClips: lipSyncPlans.map((entry) => ({ seconds: entry.seconds, segment: entry.index })),
+      lipSyncFallbacks,
+      layersError,
     };
   } finally {
     await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
@@ -151,7 +245,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
 }
 
 /** Enregistre la video produite sur le contenu (nouvelle version, statut PENDING pour relecture). */
-export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips = [], idea }) {
+export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips = [], lipSyncClips = [], lipSyncFallbacks = [], idea }) {
   const videoUrl = await saveGeneratedVideoBuffer(video, 'video_broll');
   await finalizeContentWithVersion(
     prisma,
@@ -160,16 +254,16 @@ export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, v
     {
       generationModel: 'broll',
       // De quoi comprendre une video plus tard ; les fichiers intermediaires (clips, images, voix) ne sont PAS conserves.
-      renderSpec: { kind: RENDER_SPEC_KIND, specVersion: 1, plan, idea, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips },
+      renderSpec: { kind: RENDER_SPEC_KIND, specVersion: 1, plan, idea, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips, lipSyncClips, lipSyncFallbacks },
     },
   );
 }
 
 /** Lance la production en tache de fond (la requete HTTP repond tout de suite). */
-export function runBrollVideoJob({ prisma, contentId, plan, persona, voiceId, voiceMode, strategy, idea, previousStatus }) {
+export function runBrollVideoJob({ prisma, contentId, plan, persona, voiceId, voiceMode, strategy, idea, previousStatus, startImage = null }) {
   inBackground(prisma, contentId, previousStatus, async () => {
     const result = await produceBrollVideo({
-      plan, persona, voiceId, strategy, onStep: (step) => console.log(`[broll] contentId=${contentId} etape=${step}`),
+      plan, persona, voiceId, strategy, startImage, onStep: (step) => console.log(`[broll] contentId=${contentId} etape=${step}`),
     });
     console.log(`[broll] contentId=${contentId} termine (${result.duration.toFixed(1)} s, ~${result.estimate.usd} $)`);
     await finalizeBroll(prisma, contentId, { ...result, plan, voiceId, voiceMode, strategy, idea });

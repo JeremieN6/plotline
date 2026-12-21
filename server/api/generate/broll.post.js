@@ -8,6 +8,7 @@ import { defaultFacelessStyle, pickStyleSlot } from '../../utils/facelessStyle.j
 import { loadPersonaStyle } from '../../utils/facelessStyleStore.js';
 import { resolveVoiceChoice } from '../../utils/facelessVoiceChoice.js';
 import { resolveGeminiApiKey } from '../../utils/videoGeneration.js';
+import { isStartImageError, parseStartImage } from '../../utils/startImage.js';
 
 // Plafond de securite : une demande dont l estimation depasse ce montant est refusee avant toute depense.
 const MAX_COST_USD = Number.isFinite(Number(process.env.BROLL_MAX_COST_USD)) && String(process.env.BROLL_MAX_COST_USD || '').trim() !== ''
@@ -38,6 +39,14 @@ export default defineEventHandler(async (event) => {
     style = pickStyleSlot(loaded.style, body?.styleSlot);
   }
 
+  let startImage = null;
+  try {
+    startImage = parseStartImage(body?.startImage);
+  } catch (error) {
+    if (isStartImageError(error)) return fail(400, error.message);
+    throw error;
+  }
+
   const errors = validateBrollPlan(plan, { hasFaceRef: Boolean(persona?.faceRefPath) });
   if (errors.length) return fail(400, errors.join(' '));
 
@@ -49,7 +58,7 @@ export default defineEventHandler(async (event) => {
   // Les medias ne s enregistrent pas en developpement (base partagee) : on le dit AVANT de depenser quoi que ce soit.
   if (isDevWriteBlocked()) return fail(409, DEV_WRITE_BLOCKED_MESSAGE);
 
-  const estimate = estimateBrollCost(plan, { strategy });
+  const estimate = estimateBrollCost(plan, { strategy, startImageProvided: Boolean(startImage) });
   if (estimate.usd > MAX_COST_USD) {
     return fail(400, `Coût estimé trop élevé (${estimate.usd} $, plafond ${MAX_COST_USD} $). Retire des plans ou passe en « un seul clip visage ».`);
   }
@@ -79,5 +88,6 @@ export default defineEventHandler(async (event) => {
     voiceMode: voice.voiceMode,
     strategy,
     idea,
+    startImage,
   });
 });

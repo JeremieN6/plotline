@@ -52,6 +52,22 @@ export function buildFaceClipPrompt({ persona, parts }) {
 }
 
 /**
+ * Consigne du clip SILENCIEUX qui sera synchronise par Kling : la persona a l air de parler calmement face camera,
+ * levres a peine entrouvertes, sans aucun son ; Kling redessine ensuite les levres d apres la voix.
+ */
+export function buildLipSyncBaseClipPrompt({ persona, action = '' }) {
+  const { subject, possessive } = pronounFor(persona);
+  const doing = String(action || '').trim();
+  return [
+    'Animate this exact portrait with a completely LOCKED-OFF camera on a tripod: the framing stays identical from the first frame to the last.',
+    'No zoom, no push-in, no pull-out, no dolly, no pan, no cut, no change of shot.',
+    `${subject} looks straight into the camera with a calm, attentive expression, lips closed or barely parted, small natural head and eye movements, no speech and no sound${doing ? `, while ${doing}` : ''}.`,
+    `${possessive} hair stays exactly as in the image. Same face and identity as the reference.`,
+    'No on-screen text, no captions, no phone interface or camera UI.',
+  ].join(' ');
+}
+
+/**
  * Consigne d un clip visage PARLE : la persona dit la phrase une fois, face camera, camera FIXE.
  * Omni Flash joue le texte plus qu il ne le lit : on lui interdit de repeter, d ajouter ou de sauter un mot, et tout texte ecrit.
  */

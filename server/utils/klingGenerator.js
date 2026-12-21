@@ -603,4 +603,4 @@ export async function generateVideoFromImageAndPrompt({ prompt, imageBase64, asp
   };
 }
 
-export { prepareKlingTextPrompt };
+export { prepareKlingTextPrompt, generateAuthToken, KLING_API_BASE };

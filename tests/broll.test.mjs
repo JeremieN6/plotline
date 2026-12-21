@@ -202,6 +202,7 @@ function fakeDeps(log) {
     generateFaceClip: async ({ seconds }) => { log.push(['clip', seconds]); return Buffer.from('mp4'); },
     runFfmpeg: async (args) => { log.push(['ffmpeg', args[args.length - 1].split(/[\\/]/).pop()]); },
     probeDuration: async () => 3,
+    measureLoudness: async () => null,
     readFile: async () => Buffer.from('final'),
     writeFile: async () => {},
   };
@@ -320,4 +321,180 @@ test('production : un plan parle n est pas synthetise, a son clip, sa piste audi
   assert.equal(result.durations[3], 3, 'parole + souffle = 3,2 s mais le clip (sonde a 3 s) plafonne');
   assert.deepEqual(result.spokenClips.map((entry) => entry.segment), [3]);
   assert.equal(result.estimate.spokenCount, 1);
+});
+
+test('niveau des voix : gain borné vers la cible, mesure inutilisable = aucun gain', async () => {
+  const { gainToTarget, parseLoudnorm, buildGainArgs } = await import('../server/utils/brollFfmpeg.js');
+  assert.equal(gainToTarget(-22), 4);
+  assert.equal(gainToTarget(-14), -4);
+  assert.equal(gainToTarget(-55), 12);
+  assert.equal(gainToTarget(null), 0);
+  assert.equal(gainToTarget(-90), 0);
+  assert.equal(parseLoudnorm('{ "input_i" : "-21.34", "input_tp" : "-3.1" }'), -21.34);
+  assert.equal(parseLoudnorm('rien'), null);
+  assert.equal(parseLoudnorm('{ "input_i" : "-inf" }'), null);
+  assert.ok(buildGainArgs({ input: 'a.wav', gainDb: 3.5, output: 'b.wav' }).includes('volume=3.50dB,alimiter=limit=0.89'));
+});
+
+test('plan parlé : le silence du début du clip est retiré de l image ET de la voix (aucun blanc)', async () => {
+  const log = [];
+  const deps = fakeDeps(log);
+  const durations = { 'parle-fin-1.wav': 4.0, 'parle-net-1.wav': 2.8 };
+  deps.probeDuration = async (f) => durations[String(f).split(/[\\/]/).pop()] ?? 6;
+  deps.runFfmpeg = async (args) => { log.push(args); };
+  const plan = demoPlan();
+  plan.segments = plan.segments.map((seg, i) => (i === 1 ? { ...seg, kind: 'face', speech: 'spoken', say: 'Bonjour a toi.' } : seg));
+  await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps });
+  const faceArgs = log.filter((a) => Array.isArray(a) && a.includes('-ss') && a.some((x) => String(x).includes('parle-1.mp4')));
+  assert.ok(faceArgs.length, 'le plan parlé est monté');
+  assert.equal(faceArgs[0][faceArgs[0].indexOf('-ss') + 1], '1.200');
+});
+
+test('synchro Kling : le corps de la demande suit la doc (voix insérée à l\'apparition du visage, volume d\'origine coupé)', async () => {
+  const { buildLipSyncBody, pickFace } = await import('../server/utils/klingLipSync.js');
+  const body = buildLipSyncBody({ sessionId: 's1', faceId: 0, soundBase64: 'QUJD', durationMs: 4200.4, insertMs: 120 });
+  assert.deepEqual(body.face_choose[0], {
+    face_id: '0', sound_file: 'QUJD', sound_start_time: 0, sound_end_time: 4200, sound_insert_time: 120, sound_volume: 1, original_audio_volume: 0,
+  });
+  assert.equal(body.session_id, 's1');
+  assert.deepEqual(pickFace({ face_data: [{ face_id: '2', start_time: 0, end_time: 5000 }] }), { faceId: '2', startMs: 0, endMs: 5000 });
+  assert.equal(pickFace({ face_data: [] }), null);
+});
+
+test('synchro Kling : trois appels dans l\'ordre, clip public requis, échec lisible', async () => {
+  const { lipSyncClip } = await import('../server/utils/klingLipSync.js');
+  process.env.KLINGAI_ACCESS_KEY = 'k';
+  process.env.KLINGAI_SECRET_KEY = 's';
+  const calls = [];
+  const request = async (url, options = {}) => {
+    calls.push(`${options.method || 'GET'} ${url.replace(/^.*\/v1/, '')}`);
+    const json = (data) => ({ ok: true, status: 200, json: async () => ({ code: 0, data }), arrayBuffer: async () => Buffer.from('video').buffer });
+    if (url.endsWith('/identify-face')) return json({ session_id: 'S', face_data: [{ face_id: '0', start_time: 0, end_time: 4000 }] });
+    if (url.endsWith('/advanced-lip-sync')) return json({ task_id: 'T' });
+    if (url.endsWith('/advanced-lip-sync/T')) return json({ task_status: 'succeed', final_unit_deduction: '1.5', task_result: { videos: [{ url: 'https://cdn.test/o.mp4' }] } });
+    return { ok: true, status: 200, arrayBuffer: async () => Buffer.from('video').buffer };
+  };
+  const base = { videoBuffer: Buffer.from('v'), audioBuffer: Buffer.from('a'), audioSeconds: 3, request, sleep: async () => {} };
+  const result = await lipSyncClip({ ...base, upload: async () => ({ url: 'https://plotline.test/media/generated/x.mp4' }) });
+  assert.equal(result.unitDeduction, '1.5');
+  assert.deepEqual(calls.slice(0, 3), ['POST /videos/identify-face', 'POST /videos/advanced-lip-sync', 'GET /videos/advanced-lip-sync/T']);
+  await assert.rejects(lipSyncClip({ ...base, upload: async () => ({ url: 'http://localhost:3000/media/x.mp4' }) }), /pas publique/);
+  await assert.rejects(lipSyncClip({ ...base, audioSeconds: 1.2, upload: async () => ({ url: 'https://p.test/x.mp4' }) }), /au moins 2 s/);
+});
+
+test('plan synchronisé : clip silencieux + Kling, voix ElevenLabs gardée ; si Kling échoue, le plan reste montable', async () => {
+  const mk = (kling) => {
+    const log = [];
+    const deps = fakeDeps(log);
+    deps.lipSync = kling;
+    return { log, deps };
+  };
+  const plan = demoPlan();
+  plan.segments = plan.segments.map((seg, i) => (i === 0 ? { ...seg, kind: 'face', speech: 'lipsync', say: 'Voici ma phrase assez longue pour Kling.' } : seg));
+  const ok = mk(async () => ({ video: Buffer.from('synced'), unitDeduction: '1' }));
+  const resultOk = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps: ok.deps });
+  assert.deepEqual(resultOk.lipSyncClips.map((c) => c.segment), [0]);
+  assert.equal(resultOk.lipSyncFallbacks.length, 0);
+  const ko = mk(async () => { throw new Error('solde Kling insuffisant'); });
+  const resultKo = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps: ko.deps });
+  assert.equal(resultKo.lipSyncFallbacks.length, 1);
+  assert.match(resultKo.lipSyncFallbacks[0].message, /solde Kling/);
+  assert.ok(resultKo.video);
+});
+
+test('estimation : un plan synchronisé ajoute le coût de la synchro', async () => {
+  const { estimateBrollCost } = await import('../server/utils/brollPlan.js');
+  const plan = demoPlan();
+  const base = estimateBrollCost(plan);
+  plan.segments = plan.segments.map((seg, i) => (i === 0 ? { ...seg, kind: 'face', speech: 'lipsync', say: 'Voici ma phrase assez longue pour Kling.' } : seg));
+  const withSync = estimateBrollCost(plan);
+  assert.ok(withSync.lipSyncCount === 1 && withSync.parts.lipSync > 0);
+  assert.ok(withSync.usd > 0 && base.usd >= 0);
+});
+
+test('image de départ importée : type lu sur la signature, taille bornée, aucune image = null, coût de départ à zéro', async () => {
+  const { parseStartImage, isStartImageError } = await import('../server/utils/startImage.js');
+  const { estimateBrollCost } = await import('../server/utils/brollPlan.js');
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(40)]).toString('base64');
+  assert.equal(parseStartImage(undefined), null);
+  assert.equal(parseStartImage({ data: '' }), null);
+  assert.equal(parseStartImage({ data: jpeg }).mimeType, 'image/jpeg');
+  assert.throws(() => parseStartImage({ data: Buffer.from('%PDF-1.4 xxxxxxxxxx').toString('base64') }), isStartImageError);
+  assert.throws(() => parseStartImage({ data: '***' }), isStartImageError);
+  const plan = demoPlan();
+  assert.equal(estimateBrollCost(plan, { startImageProvided: true }).parts.startImage, 0);
+  assert.ok(estimateBrollCost(plan).parts.startImage > 0);
+});
+
+test('image de départ importée : utilisée à la place de la génération depuis la fiche', async () => {
+  const log = [];
+  const deps = fakeDeps(log);
+  deps.generateStartImage = async () => { log.push(['depart-genere']); return { buffer: Buffer.from('g'), mimeType: 'image/png' }; };
+  const imported = { buffer: Buffer.from('i'), mimeType: 'image/jpeg' };
+  await produceBrollVideo({ plan: demoPlan(), persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', startImage: imported, deps });
+  assert.ok(!log.some((entry) => entry[0] === 'depart-genere'));
+});
+
+test('calques : blocs de sous-titres coupés à la fin des phrases, deux lignes, ASS jaune', async () => {
+  const { chunkWords, splitTwoLines, buildAssFile, overlayWindow, buildLayerFilter } = await import('../server/utils/brollLayers.js');
+  const words = [
+    { text: 'Ce', start: 0, end: 0.2 }, { text: 'maillot,', start: 0.2, end: 0.6 }, { text: 'gratuit.', start: 0.7, end: 1.2 },
+    { text: 'En', start: 1.3, end: 1.5 }, { text: 'échange,', start: 1.5, end: 2 }, { text: 'trois', start: 2, end: 2.3 }, { text: 'posts', start: 2.3, end: 2.7 },
+  ];
+  const chunks = chunkWords(words);
+  assert.equal(chunks[0].text, 'Ce maillot, gratuit.');
+  assert.equal(chunks[1].text, 'En échange, trois posts');
+  assert.ok(chunks[0].end <= chunks[1].start + 0.01);
+  assert.equal(splitTwoLines('Ce maillot, une marque me'), 'Ce maillot,\\Nune marque me');
+  assert.equal(splitTwoLines('Salut toi'), 'Salut toi');
+  const ass = buildAssFile({ chunks });
+  assert.match(ass, /PrimaryColour/);
+  assert.match(ass, /&H0000F0FF/);
+  assert.match(ass, /Dialogue: 0,0:00:00\.00,/);
+  assert.equal(buildAssFile({ chunks: [{ start: 0, end: 1, text: 'a {b} \\c' }] }).includes('{b}'), false);
+  const win = overlayWindow({ cue: 'échange', words, videoSeconds: 10, seconds: 2 });
+  assert.deepEqual([win.start, win.end, win.found], [1.5, 3.5, true]);
+  assert.equal(overlayWindow({ cue: 'absent', words, videoSeconds: 10 }).found, false);
+  assert.equal(overlayWindow({ cue: 'trois', words, videoSeconds: 2.6 }).end, 2.6);
+  const filter = buildLayerFilter({ windows: [{ start: 1, end: 3 }], subtitleFile: 's.ass', fontsDir: '.' });
+  assert.match(filter, /overlay=43:640:enable='between\(t,1\.000,3\.000\)'/);
+  assert.match(filter, /ass=s\.ass:fontsdir=\./);
+});
+
+test('incrustations : nettoyées, bornées, comptées dans le coût ; sous-titres facultatifs', async () => {
+  const { sanitizeBrollPlan, validateBrollPlan, estimateBrollCost } = await import('../server/utils/brollPlan.js');
+  const raw = demoPlan();
+  raw.subtitles = true;
+  raw.segments = raw.segments.map((seg, i) => (i === 0 ? { ...seg, kind: 'face', say: 'Ce maillot est arrivé.', overlays: [{ cue: 'maillot', imagePrompt: 'a bikini laid flat', seconds: 99 }, { cue: '', imagePrompt: 'x' }, { cue: 'z', imagePrompt: 'y' }] } : seg));
+  const plan = sanitizeBrollPlan(raw);
+  assert.equal(plan.subtitles, true);
+  const face = plan.segments[0];
+  assert.equal(face.overlays.length, 2);
+  assert.equal(face.overlays[0].seconds, 4);
+  assert.equal(estimateBrollCost(plan).overlayCount, 2);
+  assert.ok(validateBrollPlan({ ...plan, segments: plan.segments.map((s, i) => (i === 0 ? { ...s, overlays: [{ cue: 'a', imagePrompt: '' }] } : s)) }, { hasFaceRef: true }).some((e) => /décris l’image/.test(e)));
+  assert.equal(sanitizeBrollPlan(demoPlan()).subtitles, false);
+});
+
+test('production : les calques sont posés si demandés, jamais bloquants', async () => {
+  const mk = (failLayers) => {
+    const log = [];
+    const deps = fakeDeps(log);
+    deps.synthesize = async ({ text }) => ({ audio: Buffer.from('mp3'), words: text.split(' ').map((w, i) => ({ text: w, start: 0.1 + i * 0.3, end: 0.35 + i * 0.3 })) });
+    const original = deps.runFfmpeg;
+    deps.runFfmpeg = async (args, options) => { if (options?.cwd && failLayers) throw new Error('libass absent'); log.push(['cwd', Boolean(options?.cwd)]); return original(args); };
+    return { log, deps };
+  };
+  const plan = demoPlan();
+  plan.subtitles = true;
+  plan.segments = plan.segments.map((seg, i) => (i === 0 ? { ...seg, kind: 'face', say: 'Voici mon maillot du jour.', overlays: [{ cue: 'maillot', imagePrompt: 'a bikini laid flat', seconds: 2.4 }] } : seg));
+  const ok = mk(false);
+  const resultOk = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps: ok.deps });
+  assert.equal(resultOk.layersError, '');
+  assert.ok(ok.log.some((entry) => entry[0] === 'cwd' && entry[1] === true), 'les calques passent par ffmpeg dans le dossier de travail');
+  assert.ok(ok.log.filter((entry) => entry[0] === 'image').length >= 2, 'une image de plan + une incrustation');
+  const ko = mk(true);
+  const resultKo = await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps: ko.deps });
+  assert.match(resultKo.layersError, /libass/);
+  assert.ok(resultKo.video, 'la vidéo déjà payée est livrée sans calques');
 });
