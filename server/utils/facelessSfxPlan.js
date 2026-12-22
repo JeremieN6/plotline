@@ -41,7 +41,7 @@ export function adaptSfxName(name, key) {
  *    l animation, la voix baisse dessous) ;
  *  - au moins `minGap` secondes entre deux sons (`minGapPlace` entre deux logos d un meme classement) ; le plus important (poids) reste : un son de sens cale sur un mot
  *    (1,3) passe avant un tampon (1,5 : le plus fort) ou une rangee de liste (1), puis le plus tot ;
- *  - jamais deux fois le meme son de suite (sauf les rangees d une meme liste) ;
+ *  - jamais deux fois le meme son de suite (sauf les rangees d une meme liste et les sons des ecrans composes, `repeat`) ;
  *  - chaque son est coupe (`maxDur`) avant le son suivant et avant la scene suivante.
  */
 export function finalizeSfx(sfx, scenes, { paletteKey = 'full', minGap = 1.8, minGapPlace = 0.45, minScene = 2, minSceneEngine = 1.5 } = {}) {
@@ -70,7 +70,7 @@ export function finalizeSfx(sfx, scenes, { paletteKey = 'full', minGap = 1.8, mi
   for (const entry of kept) {
     const previous = out[out.length - 1];
     const sameList = previous && ['item', 'place'].includes(previous.role) && entry.role === previous.role && previous.scene === entry.scene;
-    if (previous && previous.name === entry.name && !sameList) continue;
+    if (previous && previous.name === entry.name && !sameList && !entry.repeat) continue;
     out.push(entry);
   }
   return out.map((entry, i) => {

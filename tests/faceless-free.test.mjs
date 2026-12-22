@@ -1,3 +1,5 @@
+import { engineSfx } from '../server/utils/facelessSfxEvents.js';
+import { finalizeSfx } from '../server/utils/facelessSfxPlan.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -113,4 +115,16 @@ test('un element marque data-at est cale sur le mot dit', () => {
   const words = ['Elle', 'a', 'vidé', 'le', 'quota.'].map((text, i) => ({ text, start: i, end: i + 0.8 }));
   const [scene] = layoutFacelessTimelineFromTrack(plan, { path: 'x', duration: 5, words }, { leadIn: 0, visualLead: 0 }).scenes;
   assert.deepEqual(scene.cues, [{ word: 'quota', at: 4 }, { word: 'absent', at: 0 }]);
+});
+
+test('ecran compose : un son au changement d ecran et a chaque apparition calee, rien sur le premier ecran', () => {
+  const scenes = [
+    { layout: 'free', start: 0, end: 4, cues: [{ word: 'un', at: 2 }] },
+    { layout: 'free', start: 4, end: 10, cues: [{ word: 'deux', at: 0 }, { word: 'trois', at: 2.5 }] },
+    { layout: 'free', start: 10, end: 14, cues: [] },
+  ];
+  const events = engineSfx(scenes, { template: 'dashboard' }, 'tech');
+  assert.deepEqual(events.map((e) => e.start), [4.05, 6.5, 10.05]);
+  const kept = finalizeSfx(events, scenes, { paletteKey: 'tech' });
+  assert.deepEqual(kept.map((e) => [e.name, e.gain]), [['transitions/whoosh-short', 0.35], ['tech/terminal-blip', 0.5], ['transitions/whoosh-short', 0.35]]);
 });

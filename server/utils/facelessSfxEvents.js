@@ -13,6 +13,7 @@ import { pace } from './facelessTemplateEditeur.js';
 import { canOpen } from './facelessOpening.js';
 import { FACELESS_SFX_PALETTES } from '../data/facelessSfxPalettes.js';
 import { flattenTiers, tierLandingAt } from './facelessTierList.js';
+import { FREE_LAYOUT } from './facelessFree.js';
 
 // Son de chaque role pour la palette "full" (DA personnalisee ou papercraft : les sons d origine).
 const FULL_BY_ROLE = {
@@ -25,14 +26,20 @@ export function sceneSoundEvents(scene, { template = 'classic' } = {}) {
   const dur = Math.max(0, Number(scene?.end ?? 0) - Number(scene?.start ?? 0));
   const k = pace(scene);
   const events = [];
-  const add = (role, at, weight = 1, name = '') => {
-    if (at >= 0 && at < dur - 0.2) events.push({ role, at: Number(at.toFixed(3)), weight, ...(name ? { name } : {}) });
+  const add = (role, at, weight = 1, name = '', extra = {}) => {
+    if (at >= 0 && at < dur - 0.2) events.push({ role, at: Number(at.toFixed(3)), weight, ...(name ? { name } : {}), ...extra });
   };
   const clampAt = (at) => Math.min(Math.max(0, Number(at) || 0), Math.max(0.2, dur - 0.5));
   const hanko = template === 'hanko';
   const journal = template === 'journal';
 
   switch (scene?.layout) {
+    case FREE_LAYOUT:
+      // Ecran compose : un souffle discret au changement d ecran, puis un son quand un element cale sur un mot
+      // apparait (`cues`, voir facelessTimeline.js). Le meme son peut revenir d un ecran a l autre (`repeat`).
+      add('chapter', 0.05, 0.7, '', { gain: 0.35, repeat: true });
+      for (const cue of scene.cues || []) if (cue.at > 0) add('item', cue.at, 1, '', { repeat: true });
+      break;
     case 'list':
       for (const item of scene.items || []) {
         // Ligne "a venir" du Journal : rien n est livre, donc pas de son.
@@ -111,10 +118,12 @@ export function engineSfx(scenes, style, paletteKey = 'full') {
     const noTyping = index === 0 && style?.template === 'editeur' && canOpen(scene, { drawsCompare: false });
     for (const event of sceneSoundEvents(scene, { template: style?.template })) {
       if (noTyping && event.role === 'write') continue;
+      // Premiere scene composee : tout est en place des la premiere image, aucun son d apparition.
+      if (index === 0 && scene.layout === FREE_LAYOUT) continue;
       // Un son CHOISI par le createur (defile d images) passe tel quel, meme hors de la palette de la DA.
       const name = event.name || (palette ? palette.byRole[event.role] : FULL_BY_ROLE[event.role]);
       if (!name) continue;
-      out.push({ name, start: Number((scene.start + event.at).toFixed(3)), gain: 0.5, scene: index, cued: true, engine: true, role: event.role, weight: event.weight, custom: Boolean(event.name) });
+      out.push({ name, start: Number((scene.start + event.at).toFixed(3)), gain: event.gain ?? 0.5, scene: index, cued: true, engine: true, role: event.role, weight: event.weight, custom: Boolean(event.name), ...(event.repeat ? { repeat: true } : {}) });
     }
   });
   return out;
