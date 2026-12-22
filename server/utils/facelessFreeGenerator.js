@@ -13,6 +13,10 @@ const MAX_TOKENS = 64000;
 const MAX_FIX_PASSES = 2;
 const WORDS_PER_SECOND = 2.5;
 
+// Choix propose sous la case : le navigateur envoie la cle, jamais un identifiant de modele.
+const FREE_MODELS = { sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-5' };
+export const resolveFreeModel = (key) => (Object.hasOwn(FREE_MODELS, key) ? FREE_MODELS[key] : facelessPlanModel());
+
 function poseLines(packEntries) {
   const ids = Object.keys(packEntries || {});
   if (!ids.length) return ['Aucun avatar disponible : ecris toujours POSE: aucune.'];
@@ -86,10 +90,10 @@ function checkPage(scene, style) {
   return `<!doctype html><html><head><meta charset="utf-8"><style>@font-face{font-family:"${font.family}";src:url("https://faceless.assets/${font.file}") format("truetype");font-weight:${font.weights}}*{box-sizing:border-box;margin:0;padding:0}body{width:1080px;height:1920px;overflow:hidden;background:var(--bg)}:root{${declarations(vars)}}.free-stage{position:relative;width:1080px;height:1920px;color:var(--ink);font-family:var(--font)}${sanitizeFreeCss(scene.css)}</style></head><body><div class="free-stage">${sanitizeFreeHtml(scene.html)}</div></body></html>`;
 }
 
-async function askClaude({ system, messages, apiKey, createMessage }) {
+async function askClaude({ system, messages, model, apiKey, createMessage }) {
   const key = String(apiKey || process.env.ANTHROPIC_API_KEY || '').trim();
   if (!createMessage && !key) throw new Error('ANTHROPIC_API_KEY non configuree');
-  const request = { model: facelessPlanModel(), max_tokens: MAX_TOKENS, system, messages };
+  const request = { model: resolveFreeModel(model), max_tokens: MAX_TOKENS, system, messages };
   // En flux : la reponse est longue (plusieurs minutes), une requete simple serait coupee.
   const response = await (createMessage ? createMessage(request) : new Anthropic({ apiKey: key }).messages.stream(request).finalMessage());
   console.log(`[faceless-free] modele=${request.model} fin=${response?.stop_reason} jetons=${response?.usage?.input_tokens}/${response?.usage?.output_tokens}`);
@@ -100,7 +104,7 @@ async function askClaude({ system, messages, apiKey, createMessage }) {
  * Renvoie au modele les ecrans qui ont un defaut mesure, deux fois au plus. Une correction qui echoue
  * (ou le controle lui-meme) ne perd jamais les ecrans deja composes.
  */
-async function fixLayout(scenes, { style, system, messages, apiKey, createMessage, check }) {
+async function fixLayout(scenes, { style, system, messages, model, apiKey, createMessage, check }) {
   for (let pass = 0; pass < MAX_FIX_PASSES; pass += 1) {
     try {
       const results = await check(scenes.map((scene) => checkPage(scene, style)));
@@ -108,7 +112,7 @@ async function fixLayout(scenes, { style, system, messages, apiKey, createMessag
       console.log(`[faceless-free] controle ${pass + 1} : ${report.length} ecran(s) avec defaut sur ${scenes.length}`);
       if (!report.length) return scenes;
       messages.push({ role: 'user', content: `Un controle automatique a mesure ces defauts de mise en page. Renvoie UNIQUEMENT les ecrans concernes, au meme format et avec le meme numero, en gardant leur idee.\n${report.map((row) => `ECRAN ${row.index + 1} : ${row.issues.join(' | ')}`).join('\n')}` });
-      const text = await askClaude({ system, messages, apiKey, createMessage });
+      const text = await askClaude({ system, messages, model, apiKey, createMessage });
       messages.push({ role: 'assistant', content: text });
       for (const fixed of parseFreeResponse(text).scenes) {
         if (scenes[fixed.index]) Object.assign(scenes[fixed.index], { css: fixed.css, html: fixed.html });
@@ -131,14 +135,14 @@ function toPlan({ title, caption, scenes }, { captions, packIds, toneTags }) {
 }
 
 /** Ecrit un plan entierement compose. `createMessage` et `check` sont injectables (tests). */
-export async function generateFreePlan({ idea, sourceText = '', direction = '', persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, apiKey, createMessage, check = checkFreePages } = {}) {
+export async function generateFreePlan({ idea, sourceText = '', direction = '', persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, model, apiKey, createMessage, check = checkFreePages } = {}) {
   const system = buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags });
   const messages = [{ role: 'user', content: userPrompt(idea, sourceText, direction) }];
-  const text = await askClaude({ system, messages, apiKey, createMessage });
+  const text = await askClaude({ system, messages, model, apiKey, createMessage });
   messages.push({ role: 'assistant', content: text });
   const parsed = parseFreeResponse(text);
   if (parsed.scenes.length < 2) throw new Error('Claude n a pas compose d ecran exploitable');
-  await fixLayout(parsed.scenes, { style, system, messages, apiKey, createMessage, check });
+  await fixLayout(parsed.scenes, { style, system, messages, model, apiKey, createMessage, check });
   return toPlan(parsed, { captions, packIds: Object.keys(packEntries || {}), toneTags });
 }
 
@@ -154,7 +158,7 @@ const blockOf = (scene, index) => [
 ].join('\n');
 
 /** Retouche en langage naturel d un plan compose : Claude ne renvoie que les ecrans qu il change. */
-export async function reviseFreePlan({ plan, instruction, persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, apiKey, createMessage, check = checkFreePages } = {}) {
+export async function reviseFreePlan({ plan, instruction, persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, model, apiKey, createMessage, check = checkFreePages } = {}) {
   if (!String(instruction || '').trim()) throw new Error('Consigne de retouche vide');
   const system = [
     buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags }),
@@ -163,14 +167,14 @@ export async function reviseFreePlan({ plan, instruction, persona = null, target
     'Tu retouches une video existante. Applique la consigne et renvoie UNIQUEMENT les ecrans modifies, au meme format et avec le meme numero. Ne change un SAY que si la consigne porte sur ce qui est dit.',
   ].join('\n');
   const messages = [{ role: 'user', content: `Video actuelle :\n${plan.scenes.map(blockOf).join('\n')}\n\nConsigne :\n${String(instruction).trim()}` }];
-  const text = await askClaude({ system, messages, apiKey, createMessage });
+  const text = await askClaude({ system, messages, model, apiKey, createMessage });
   messages.push({ role: 'assistant', content: text });
   const changed = parseFreeResponse(text).scenes.filter((scene) => plan.scenes[scene.index]);
   if (!changed.length) throw new Error('Claude n a modifie aucun ecran, reformule ta consigne');
   const scenes = plan.scenes.map((scene, index) => ({ ...scene, index, pose: scene.avatar?.hidden ? '' : scene.avatar?.expr }));
   for (const scene of changed) Object.assign(scenes[scene.index], scene, { say: scene.say || scenes[scene.index].say, layout: FREE_LAYOUT });
   const edited = changed.map((scene) => scenes[scene.index]).filter((scene) => scene.layout === FREE_LAYOUT);
-  await fixLayout(edited, { style, system: buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags }), messages: [{ role: 'user', content: `Ecrans a controler :\n${edited.map(blockOf).join('\n')}` }, { role: 'assistant', content: 'Bien recu.' }], apiKey, createMessage, check });
+  await fixLayout(edited, { style, system: buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags }), messages: [{ role: 'user', content: `Ecrans a controler :\n${edited.map(blockOf).join('\n')}` }, { role: 'assistant', content: 'Bien recu.' }], model, apiKey, createMessage, check });
   const next = toPlan({ title: plan.title, caption: plan.caption, scenes }, { captions, packIds: Object.keys(packEntries || {}), toneTags });
   return { ...next, hashtags: plan.hashtags || [] };
 }

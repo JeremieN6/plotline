@@ -38,6 +38,7 @@ export default defineEventHandler(async (event) => {
 
   if (isFreePlan(current)) {
     const jobId = startPlanJob(user.id, () => reviseFreePlan({
+      model: body?.freeModel,
       plan: current,
       instruction,
       persona: context.persona,

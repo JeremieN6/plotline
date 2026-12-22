@@ -31,6 +31,7 @@ export default defineEventHandler(async (event) => {
   // Ecrans composes : plusieurs minutes, au-dela du delai du proxy. Tache de fond suivie par /plan-job/:id.
   if (body?.freeScreens === true) {
     const jobId = startPlanJob(user.id, () => generateFreePlan({
+      model: body?.freeModel,
       idea,
       sourceText,
       direction: String(body?.direction || '').slice(0, MAX_DIRECTION),

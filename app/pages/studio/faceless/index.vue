@@ -185,8 +185,12 @@
           <div v-if="voiceMode !== 'own' && !plan" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
             <UiSwitch v-model="freeScreens" label="Écrans composés par Claude" />
             <p class="ml-14 text-xs leading-5 text-ui-ink-muted">
-              Claude dessine chaque écran et choisit l’avatar selon la phrase. Compte plusieurs minutes et environ 0,45 à 0,90 $ par vidéo selon le modèle, en plus de la voix.
+              Claude dessine chaque écran et choisit l’avatar selon la phrase. Compte plusieurs minutes.
             </p>
+            <div v-if="freeScreens" class="ml-14 mt-3">
+              <UiSegmented v-model="freeModel" :options="FREE_MODEL_OPTIONS" label="Modèle qui dessine les écrans" class="max-w-52 border border-ui-line" />
+              <p class="mt-2 text-xs text-ui-ink-muted" aria-live="polite">{{ freeModelHint }}</p>
+            </div>
           </div>
 
           <div v-if="profileId && !freeScreens" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
@@ -440,6 +444,14 @@ const planRestoredAt = ref(0)
 const planLoading = ref(false)
 // Ecrans composes par Claude : decoche par defaut (les mises en page habituelles restent la regle).
 const freeScreens = ref(false)
+const FREE_MODEL_OPTIONS = [
+  { value: 'sonnet', label: 'Sonnet' },
+  { value: 'opus', label: 'Opus' },
+]
+const freeModel = ref('sonnet')
+const freeModelHint = computed(() => (freeModel.value === 'opus'
+  ? 'Dessins plus élaborés. Environ 0,90 $ par vidéo, plus la voix.'
+  : 'Dessins plus simples, grands textes. Environ 0,20 $ par vidéo, plus la voix.'))
 const revising = ref(false)
 const planError = ref('')
 // Un peu sous la limite du serveur web (nginx : 25 Mo pour tout le formulaire, en-têtes compris).
@@ -682,6 +694,7 @@ function commonBody() {
     captions: captions.value,
     illustrations: { maxNew: profileId.value && !freeScreens.value ? newIllustrations.value : 0 },
     freeScreens: freeScreens.value && voiceMode.value !== 'own' ? true : undefined,
+    freeModel: freeModel.value,
   }
 }
 

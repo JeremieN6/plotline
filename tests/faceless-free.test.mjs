@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { freeGeometry, parseFreeResponse, sanitizeFreeCss, sanitizeFreeHtml, splitKeyframes } from '../server/utils/facelessFree.js';
-import { generateFreePlan, reviseFreePlan } from '../server/utils/facelessFreeGenerator.js';
+import { generateFreePlan, resolveFreeModel, reviseFreePlan } from '../server/utils/facelessFreeGenerator.js';
 import { sanitizeFacelessPlan } from '../server/utils/facelessPlanGenerator.js';
 import { normalizeFacelessStyle } from '../server/utils/facelessStyle.js';
 
@@ -94,4 +94,13 @@ test('une retouche ne change que les ecrans renvoyes', async () => {
   assert.equal(next.scenes[1].html, '<div>C</div>');
   assert.equal(next.scenes[1].say, plan.scenes[1].say);
   assert.equal(next.scenes[1].avatar.expr, 'sad');
+});
+
+test('le modele choisi est celui envoye a Claude, jamais un identifiant libre', async () => {
+  assert.equal(resolveFreeModel('sonnet'), 'claude-sonnet-5-6');
+  assert.equal(resolveFreeModel('opus'), 'claude-opus-5-5');
+  assert.equal(resolveFreeModel('claude-autre'), resolveFreeModel(undefined));
+  let asked = '';
+  await generateFreePlan({ idea: 'quota', style, packEntries, model: 'opus', createMessage: async (request) => { asked = request.model; return reply(REPLY); }, check: async (pages) => pages.map(() => []) });
+  assert.equal(asked, 'claude-opus-5-5');
 });

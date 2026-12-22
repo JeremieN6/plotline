@@ -223,7 +223,7 @@ export async function attachNewImages({ plan, illustrations = {}, generateNewIll
  * Le pipeline complet (sans base de donnees) : renvoie le MP4, le plan et la
  * voix. `plan` deja ecrit (essai) : Claude n est pas rappele.
  */
-export async function produceFacelessVideo({ idea, sourceText = '', direction = '', plan: givenPlan, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, freeScreens = false, onStep = () => {} } = {}) {
+export async function produceFacelessVideo({ idea, sourceText = '', direction = '', plan: givenPlan, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, freeScreens = false, freeModel, onStep = () => {} } = {}) {
   const clone = voiceMode === 'clone';
   const da = style || normalizeFacelessStyle({});
   const packEntries = readyPackEntries(da);
@@ -233,7 +233,7 @@ export async function produceFacelessVideo({ idea, sourceText = '', direction = 
   let plan = givenPlan
     ? sanitizeFacelessPlan(givenPlan, { captions, packIds, illustrationIds: Object.keys(illustrations), illustrations, maxNew, allowTags: clone })
     : freeScreens
-      ? await generateFreePlan({ idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, toneTags: clone })
+      ? await generateFreePlan({ model: freeModel, idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, toneTags: clone })
       : await generateFacelessPlan({ idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, illustrations, maxNew, toneTags: clone });
 
   if (givenPlan && plan.notices?.length) throw new Error(plan.notices.join(' '));
@@ -391,10 +391,10 @@ export function inBackground(prisma, contentId, previousStatus, task) {
 
 export const logStep = (contentId) => (step) => console.log(`[faceless] contentId=${contentId} etape=${step}`);
 
-function facelessVideoTask({ prisma, contentId, idea, sourceArticle = '', sourceText = '', direction = '', plan = null, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style, userId, illustrations = {}, maxNew = 0, freeScreens = false, caption }) {
+function facelessVideoTask({ prisma, contentId, idea, sourceArticle = '', sourceText = '', direction = '', plan = null, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style, userId, illustrations = {}, maxNew = 0, freeScreens = false, freeModel, caption }) {
   return async () => {
     const generateNewIllustrations = maxNew > 0 && persona && userId ? makeIllustrationGenerator({ prisma, userId, persona, style }) : null;
-    const result = await produceFacelessVideo({ freeScreens,
+    const result = await produceFacelessVideo({ freeScreens, freeModel,
       idea, sourceText, direction, plan, persona, targetSeconds, captions, voiceId, voiceMode, stability, style, illustrations, maxNew, generateNewIllustrations, onStep: logStep(contentId),
     });
     const voiceUrl = await saveFacelessMedia(result.voice.audio, { folder: 'generated', extension: 'mp3', contentType: 'audio/mpeg' });
