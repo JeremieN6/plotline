@@ -182,7 +182,14 @@
             <UiTextarea id="faceless-direction" v-model="direction" :rows="5" :maxlength="6000" placeholder="Ce que Claude doit respecter, avant même d’écrire le plan. Tu peux aussi écrire des notes de montage jamais affichées dans ton texte : [montage : fond sombre ici]." />
           </UiField>
 
-          <div v-if="profileId" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
+          <div v-if="voiceMode !== 'own' && !plan" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
+            <UiSwitch v-model="freeScreens" label="Écrans composés par Claude" />
+            <p class="ml-14 text-xs leading-5 text-ui-ink-muted">
+              Claude dessine chaque écran et choisit l’avatar selon la phrase. Compte plusieurs minutes et environ 0,65 $ par vidéo (estimation), en plus de la voix.
+            </p>
+          </div>
+
+          <div v-if="profileId && !freeScreens" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
             <UiField
               label="Illustrations"
               for-id="faceless-new-images"
@@ -206,7 +213,7 @@
             </template>
             <template v-else>
               <UiButton v-if="!plan" variant="primary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
-                {{ planLoading ? 'Claude écrit le plan…' : 'Préparer le plan à relire' }}
+                {{ planLoading ? (freeScreens ? 'Claude compose les écrans…' : 'Claude écrit le plan…') : 'Préparer le plan à relire' }}
               </UiButton>
               <UiButton variant="secondary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
                 {{ polling ? 'Montage en cours…' : 'Générer la vidéo directement' }}
@@ -231,7 +238,7 @@
               {{ voiceMode === 'own' ? 'Choisis d’abord ton enregistrement pour activer le montage.' : 'Écris d’abord ton idée (ou colle un texte source) pour activer ces boutons.' }}
             </p>
             <p class="text-xs text-ui-ink-muted">
-              {{ voiceMode === 'own' ? 'Environ 2 à 4 minutes (transcription, nettoyage, montage).' : 'Environ 1 à 3 minutes.' }}
+              {{ voiceMode === 'own' ? 'Environ 2 à 4 minutes (transcription, nettoyage, montage).' : (freeScreens ? 'Plusieurs minutes avec les écrans composés.' : 'Environ 1 à 3 minutes.') }}
               Tu peux quitter la page : la vidéo arrive dans Mes créations.
             </p>
           </div>
@@ -431,6 +438,8 @@ const plan = ref(null)
 // Plan retrouve dans le navigateur (date de sauvegarde) : 0 = plan neuf.
 const planRestoredAt = ref(0)
 const planLoading = ref(false)
+// Ecrans composes par Claude : decoche par defaut (les mises en page habituelles restent la regle).
+const freeScreens = ref(false)
 const revising = ref(false)
 const planError = ref('')
 // Un peu sous la limite du serveur web (nginx : 25 Mo pour tout le formulaire, en-têtes compris).
@@ -671,8 +680,30 @@ function commonBody() {
     voiceStability: voiceMode.value === 'clone' ? voiceStability.value : undefined,
     durationSeconds: durationSeconds.value,
     captions: captions.value,
-    illustrations: { maxNew: profileId.value ? newIllustrations.value : 0 },
+    illustrations: { maxNew: profileId.value && !freeScreens.value ? newIllustrations.value : 0 },
+    freeScreens: freeScreens.value && voiceMode.value !== 'own' ? true : undefined,
   }
+}
+
+// Ecrans composes : le serveur travaille en tache de fond, on suit jusqu au plan.
+let pageClosed = false
+async function awaitPlan(result) {
+  if (!result.jobId) return result.plan
+  let misses = 0
+  while (!pageClosed) {
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    let job
+    try {
+      job = await $fetch(`/api/faceless/plan-job/${result.jobId}`)
+    } catch (error) {
+      misses += 1
+      if (error?.statusCode === 404 || misses > 5) throw error
+      continue
+    }
+    if (job.status === 'done') return job.plan
+    if (job.status === 'failed') throw Object.assign(new Error(job.error), { data: { statusMessage: job.error } })
+  }
+  return null
 }
 
 const adviceOpen = ref(false)
@@ -760,8 +791,10 @@ async function makePlan() {
   planLoading.value = true
   try {
     const result = await $fetch('/api/faceless/plan', { method: 'POST', body: commonBody() })
+    const next = await awaitPlan(result)
+    if (!next) return
     planRestoredAt.value = 0
-    plan.value = result.plan
+    plan.value = next
   } catch (error) {
     planError.value = error?.data?.statusMessage || error?.statusMessage || 'Impossible de préparer le plan.'
   } finally {
@@ -774,7 +807,9 @@ async function revisePlan(instructionText) {
   revising.value = true
   try {
     const result = await $fetch('/api/faceless/plan-revise', { method: 'POST', body: { ...commonBody(), plan: plan.value, instruction: instructionText } })
-    plan.value = result.plan
+    const next = await awaitPlan(result)
+    if (!next) return
+    plan.value = next
     pushToast({ title: 'Plan révisé', message: 'Relis-le : tu peux encore tout modifier.', tone: 'success' })
   } catch (error) {
     planError.value = error?.data?.statusMessage || error?.statusMessage || 'Impossible de réviser le plan.'
@@ -920,5 +955,8 @@ onMounted(() => {
 // Persona choisie apres l'ouverture : son plan en cours (s'il y en a un) revient.
 watch(profileId, () => { restoreSavedPlan() })
 
-onBeforeUnmount(stopPolling)
+onBeforeUnmount(() => {
+  pageClosed = true
+  stopPolling()
+})
 </script>

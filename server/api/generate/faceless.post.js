@@ -154,5 +154,7 @@ export default defineEventHandler(async (event) => {
     userId: user.id,
     illustrations: persona ? readyIllustrations(style) : {},
     maxNew,
+    // Ecrans composes par Claude (seulement sans plan deja ecrit).
+    freeScreens: body?.freeScreens === true,
   });
 });

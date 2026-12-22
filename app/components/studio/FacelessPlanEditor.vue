@@ -97,11 +97,29 @@
 
         <UiField label="Ce que dit la voix" :for-id="`plan-say-${index}`" :hint="clone ? 'Avec les balises de ton entre crochets si tu en veux.' : ''">
           <UiTextarea :id="`plan-say-${index}`" v-model="scene.say" :rows="2" :maxlength="400" :readonly="lockSpoken" @focus="focused = index" />
-          <div v-if="!lockSpoken && logoChoices.length > 1" class="mt-2 max-w-xs">
+          <div v-if="!lockSpoken && scene.layout !== 'free' && logoChoices.length > 1" class="mt-2 max-w-xs">
             <UiSelect :id="`plan-logo-${index}`" :model-value="''" :options="logoChoices" aria-label="Insérer un logo dans le texte dit" @update:model-value="(name) => insertLogo(scene, name)" />
           </div>
         </UiField>
 
+        <template v-if="scene.layout === 'free'">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <UiField label="Avatar" :for-id="`plan-pose-${index}`">
+              <UiSelect :id="`plan-pose-${index}`" :model-value="scene.avatar?.hidden ? '' : (scene.avatar?.expr || '')" :options="poseOptions(scene)" @update:model-value="(id) => setPose(scene, id)" />
+            </UiField>
+            <UiField label="Écran d’ordinateur" :for-id="`plan-screen-${index}`">
+              <UiSelect :id="`plan-screen-${index}`" v-model="scene.screen" :options="SCREEN_OPTIONS" />
+            </UiField>
+            <UiField label="Fond" :for-id="`plan-bg-${index}`">
+              <UiSelect :id="`plan-bg-${index}`" v-model="scene.bg" :options="BG_OPTIONS" />
+            </UiField>
+          </div>
+          <p class="text-xs leading-5 text-ui-ink-muted">
+            <span v-if="scene.idea">À l’écran : {{ scene.idea }}. </span>Pour changer le dessin, demande-le à Claude plus bas (« scène {{ index + 1 }} : … »).
+          </p>
+        </template>
+
+        <template v-else>
         <div class="grid gap-3 sm:grid-cols-2">
           <UiField label="Ce qui s’affiche" :for-id="`plan-layout-${index}`">
             <UiSelect :id="`plan-layout-${index}`" v-model="scene.layout" :options="layoutOptions(scene)" />
@@ -306,6 +324,7 @@
         </div>
         <UiAlert v-if="problemOf(scene)" tone="info">{{ problemOf(scene) }}</UiAlert>
         </template>
+        </template>
       </li>
     </ol>
 
@@ -448,8 +467,34 @@ const totalWords = computed(() => plan.value.scenes.reduce((sum, scene) => sum +
 
 // Une mise en page absente de la liste (ex. « label » hors Herbier) reste proposee si la scene l utilise deja.
 function layoutOptions(scene) {
-  const keys = Object.keys(LAYOUT_LABELS).filter((key) => key !== 'label' || scene.layout === 'label')
+  const keys = Object.keys(LAYOUT_LABELS).filter((key) => key !== 'label' || scene.layout === 'label').filter((key) => key !== 'free' || scene.layout === 'free')
   return keys.map((value) => ({ value, label: LAYOUT_LABELS[value] }))
+}
+
+// Ecran compose par Claude : avatar (buste ou tete du pack de la persona) et cadre d ordinateur.
+const SCREEN_OPTIONS = [
+  { value: 'none', label: 'Sans écran' },
+  { value: 'computer', label: 'Avec écran' },
+]
+const packPoses = ref([])
+const hasFreeScene = computed(() => plan.value.scenes.some((scene) => scene.layout === 'free'))
+watch([hasFreeScene, () => props.profileId], async ([free, id]) => {
+  if (!import.meta.client || !free || !id) return
+  try {
+    const result = await $fetch(`/api/faceless/style/${id}`)
+    packPoses.value = (result.pack?.entries || []).filter((entry) => entry.status === 'ready')
+  } catch {
+    packPoses.value = []
+  }
+}, { immediate: true })
+function poseOptions(scene) {
+  const options = packPoses.value.map((entry) => ({ value: entry.id, label: `${entry.label} (${entry.mode === 'body' ? 'buste' : 'tête'})` }))
+  const current = scene.avatar?.hidden ? '' : scene.avatar?.expr
+  if (current && !options.some((option) => option.value === current)) options.unshift({ value: current, label: current })
+  return [{ value: '', label: 'Aucun' }, ...options]
+}
+function setPose(scene, id) {
+  scene.avatar = id ? { expr: id, beats: [{ at: 0, expr: id }] } : { hidden: true }
 }
 
 const TOAST_OPTIONS = [

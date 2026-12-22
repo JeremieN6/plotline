@@ -19,6 +19,7 @@ import { AUDIO_TAGS, normalizeAudioTags, stripAudioTags } from './audioTags.js';
 import { findIllustrationByName, hasImageMarkers, hasTierMarkers, resolveImageMarkers, resolveTierMarkers } from './facelessMarkers.js';
 import { isLibraryLogoId, libraryLogoIdFor } from './facelessLogoLibrary.js';
 import { TIER_LABEL_MAX, TIER_MAX_LOGOS, TIER_MAX_PER_ROW, TIER_MAX_ROWS, sanitizeTiers } from './facelessTierList.js';
+import { FREE_LAYOUT, sanitizeFreeFields } from './facelessFree.js';
 import { TEXT_STYLE_PROMPT_LINES, stripDashPunctuation } from './textStyleRules.js';
 import { FACELESS_LAYOUTS, FACELESS_POSES, FACELESS_SFX, FACELESS_SLIDESHOW_TRANSITIONS, LOGO_STACK_MAX_IMAGES, SLIDESHOW_MAX_IMAGES } from '../data/facelessCatalog.js';
 import { FACELESS_SFX_PALETTES } from '../data/facelessSfxPalettes.js';
@@ -332,6 +333,25 @@ export function sanitizeFacelessScene(raw, { captions = true, packIds = [], illu
   const spoken = allowTags ? normalizeAudioTags(written) : stripAudioTags(written);
   const say = allowTags ? normalizeAudioTags(clip(spoken, 400)) : clip(spoken, 320);
   if (!say) return null;
+
+  // Ecran compose par Claude : aucun des champs de mise en page, seulement son HTML nettoye et son avatar.
+  const free = raw?.layout === FREE_LAYOUT ? sanitizeFreeFields(raw) : null;
+  if (free) {
+    const expr = packIds.includes(raw?.avatar?.expr) ? raw.avatar.expr : '';
+    return {
+      say,
+      layout: FREE_LAYOUT,
+      ...free,
+      // `beats` : c est par lui que le moteur charge l image de la pose.
+      avatar: expr && !raw?.avatar?.hidden ? { expr, beats: [{ at: 0, expr }] } : { hidden: true },
+      items: [],
+      sfx: (Array.isArray(raw?.sfx) ? raw.sfx : []).slice(0, 2)
+        .filter((s) => Object.hasOwn(FACELESS_SFX, s?.name))
+        .map((s) => ({ name: s.name, at: sanitizeCue(s?.at) })),
+      captions: Boolean(captions),
+      bg: ['main', 'alt', 'dark'].includes(raw?.bg) ? raw.bg : 'main',
+    };
+  }
 
   let layout = FACELESS_LAYOUTS[raw?.layout] ? raw.layout : 'avatar';
   const scene = {

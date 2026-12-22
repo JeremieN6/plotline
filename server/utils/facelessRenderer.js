@@ -4,6 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 
 import { resolveFfmpegPaths } from './ffmpegBinaries.js';
+import { FREE_SAFE, measureFreeScreen } from './facelessFree.js';
 import { FACELESS_ASSET_ORIGIN } from './facelessTemplate.js';
 import { buildDuckEnvelope } from './facelessSfxPlan.js';
 import { SERVER_BROWSER_OPTIONS } from './serverBrowser.js';
@@ -161,6 +162,7 @@ export async function renderFacelessVideo({ html, timeline, audioRawPath, output
   const browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
   try {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+    await blockNetwork(page);
     await page.route(`${FACELESS_ASSET_ORIGIN}/**`, (route) => serveFacelessAsset(route, assets));
     await page.setContent(html, { waitUntil: 'load' });
     await page.evaluate(() => window.__ready);
@@ -180,6 +182,43 @@ export async function renderFacelessVideo({ html, timeline, audioRawPath, output
   return outputPath;
 }
 
+/** Bloque toute requete http(s) : seuls les fichiers du theme, declares ensuite, sont servis. */
+function blockNetwork(page) {
+  return page.route(/^(https?|wss?|ftp|file):/i, (route) => route.abort());
+}
+
+/**
+ * Mesure la mise en page d ecrans composes (pages autonomes 1080 x 1920) : un tableau de defauts par page.
+ * JavaScript de la page desactive, aucun acces reseau.
+ */
+export async function checkFreePages(pages) {
+  return enqueueRender(async () => {
+    const { chromium } = await import('playwright');
+    const browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
+    try {
+      const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, javaScriptEnabled: false });
+      const page = await context.newPage();
+      await blockNetwork(page);
+      await page.route(`${FACELESS_ASSET_ORIGIN}/**`, (route) => serveFacelessAsset(route));
+      const results = [];
+      for (const html of pages) {
+        await page.setContent(html, { waitUntil: 'load' });
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          for (const animation of document.getAnimations()) {
+            if (animation.effect?.getTiming().iterations === Infinity) animation.pause();
+            else animation.finish();
+          }
+        });
+        results.push(await page.evaluate(measureFreeScreen, FREE_SAFE));
+      }
+      return results;
+    } finally {
+      await browser.close();
+    }
+  });
+}
+
 /**
  * Apercu : quelques images fixes de la page, a des instants donnes (secondes).
  * `scale` reduit la taille de sortie (0,3 = 324 x 576). Renvoie des PNG.
@@ -189,6 +228,7 @@ export async function renderFacelessStills({ html, times, assets, scale = 0.3 } 
   const browser = await chromium.launch(SERVER_BROWSER_OPTIONS);
   try {
     const page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
+    await blockNetwork(page);
     await page.route(`${FACELESS_ASSET_ORIGIN}/**`, (route) => serveFacelessAsset(route, assets));
     await page.setContent(html, { waitUntil: 'load' });
     await page.evaluate(() => window.__ready);

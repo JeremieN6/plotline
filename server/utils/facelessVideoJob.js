@@ -8,6 +8,7 @@ import { ELEVENLABS_V3_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.j
 import { applyNewImages, collectNewImageRequests, generateFacelessPlan, restoreSpokenText, retouchFacelessPlan, sanitizeFacelessPlan, spokenTextChanged } from './facelessPlanGenerator.js';
 import { facelessAssetFolder, generateIllustration } from './facelessIllustration.js';
 import { assertPlanMediaReadable, createMediaReader, drawablePackEntries, loadPackAssets, readFacelessMedia, saveFacelessMedia } from './facelessMedia.js';
+import { generateFreePlan, isFreePlan, reviseFreePlan } from './facelessFreeGenerator.js';
 import { libraryEntryFor } from './facelessLogoLibrary.js';
 import { enqueueRender, mixFacelessAudio, renderFacelessVideo } from './facelessRenderer.js';
 import { finalizeSfx, sfxPaletteKey } from './facelessSfxPlan.js';
@@ -222,7 +223,7 @@ export async function attachNewImages({ plan, illustrations = {}, generateNewIll
  * Le pipeline complet (sans base de donnees) : renvoie le MP4, le plan et la
  * voix. `plan` deja ecrit (essai) : Claude n est pas rappele.
  */
-export async function produceFacelessVideo({ idea, sourceText = '', direction = '', plan: givenPlan, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, onStep = () => {} } = {}) {
+export async function produceFacelessVideo({ idea, sourceText = '', direction = '', plan: givenPlan, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, freeScreens = false, onStep = () => {} } = {}) {
   const clone = voiceMode === 'clone';
   const da = style || normalizeFacelessStyle({});
   const packEntries = readyPackEntries(da);
@@ -231,7 +232,9 @@ export async function produceFacelessVideo({ idea, sourceText = '', direction = 
   onStep('plan');
   let plan = givenPlan
     ? sanitizeFacelessPlan(givenPlan, { captions, packIds, illustrationIds: Object.keys(illustrations), illustrations, maxNew, allowTags: clone })
-    : await generateFacelessPlan({ idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, illustrations, maxNew, toneTags: clone });
+    : freeScreens
+      ? await generateFreePlan({ idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, toneTags: clone })
+      : await generateFacelessPlan({ idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, illustrations, maxNew, toneTags: clone });
 
   if (givenPlan && plan.notices?.length) throw new Error(plan.notices.join(' '));
 
@@ -289,6 +292,11 @@ export async function retouchFacelessVideo({ spec, instruction, plan: editedPlan
     illustrations: known,
     maxNew: 0,
     allowTags: spec?.voice?.source === 'clone',
+  }) : isFreePlan(spec.plan) ? await reviseFreePlan({
+    plan: spec.plan,
+    instruction: ownVoice ? `${instruction}\n(Contrainte : ne change aucun SAY, la voix est deja enregistree.)` : instruction,
+    persona, targetSeconds: spec.targetSeconds, captions: spec.captions !== false, style, packEntries,
+    toneTags: spec?.voice?.source === 'clone',
   }) : await retouchFacelessPlan({
     plan: spec.plan,
     instruction: ownVoice ? `${instruction}\n(Contrainte : la voix est celle enregistree par le createur. Ne modifie, ne deplace et ne supprime aucun mot de aucun "say" ; tu peux seulement les repartir entre scenes. Les nombres restent ecrits comme ils sont dits dans les "say" (ex. "Vingt-deux") ; les chiffres (22, 11 %) ne s affichent que dans les textes a l ecran. Les reperes "at" citent un mot EXACT du "say".)` : instruction,
@@ -383,10 +391,10 @@ export function inBackground(prisma, contentId, previousStatus, task) {
 
 export const logStep = (contentId) => (step) => console.log(`[faceless] contentId=${contentId} etape=${step}`);
 
-function facelessVideoTask({ prisma, contentId, idea, sourceArticle = '', sourceText = '', direction = '', plan = null, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style, userId, illustrations = {}, maxNew = 0, caption }) {
+function facelessVideoTask({ prisma, contentId, idea, sourceArticle = '', sourceText = '', direction = '', plan = null, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style, userId, illustrations = {}, maxNew = 0, freeScreens = false, caption }) {
   return async () => {
     const generateNewIllustrations = maxNew > 0 && persona && userId ? makeIllustrationGenerator({ prisma, userId, persona, style }) : null;
-    const result = await produceFacelessVideo({
+    const result = await produceFacelessVideo({ freeScreens,
       idea, sourceText, direction, plan, persona, targetSeconds, captions, voiceId, voiceMode, stability, style, illustrations, maxNew, generateNewIllustrations, onStep: logStep(contentId),
     });
     const voiceUrl = await saveFacelessMedia(result.voice.audio, { folder: 'generated', extension: 'mp3', contentType: 'audio/mpeg' });

@@ -14,6 +14,7 @@ export const LAYOUT_LABELS = {
   tier: 'Classement (tier list)',
   logo: 'Logo',
   label: 'Étiquette de produit',
+  free: 'Écran composé par Claude',
 }
 
 // Champ principal de chaque mise en page (modele classique et par defaut).

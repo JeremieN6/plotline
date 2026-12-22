@@ -1,4 +1,5 @@
 import { buildChibiSvg } from './facelessAvatar.js';
+import { FREE_LAYOUT, freeSceneHtml, freeVars } from './facelessFree.js';
 import { FACELESS_FONTS, FACELESS_TEMPLATE_EXTRA_FONTS, FACELESS_TEMPLATE_MONO } from '../data/facelessThemes.js';
 import { normalizeFacelessStyle } from './facelessStyle.js';
 import { FENETRE_CAPTION_TOP, fenetreCss, fenetreScene } from './facelessTemplateFenetre.js';
@@ -613,6 +614,11 @@ function buildRuntime(fontFamilies, extraLoads = []) {
       const local = smooth ? (t - sc.start) : Math.floor((t - sc.start) * 12 + 1e-6) / 12;
       const dur = sc.end - sc.start;
       el.querySelectorAll('.fx, .wd').forEach((f) => place(f, local, t, dur, data.firstFrame && i === 0));
+      // Ecran compose : ses animations CSS sont figees et placees a l instant voulu (rendu image par image).
+      el.querySelectorAll('.free-stage').forEach((stage) => stage.getAnimations({ subtree: true }).forEach((animation) => {
+        animation.pause();
+        animation.currentTime = Math.max(0, t - sc.start) * 1000;
+      }));
       // Ligne active (liste) : sa couleur passe a la dominante en 0,2 s, jusqu a la ligne suivante.
       el.querySelectorAll('[data-hl-from]').forEach((r) => {
         const from = +r.dataset.hlFrom, until = r.dataset.hlUntil != null ? +r.dataset.hlUntil : Infinity;
@@ -987,7 +993,20 @@ export function buildFacelessHtml(timeline, options = {}) {
     return `<section class="scene bg-${name}">${wrapInDevice(`<div class="bg"></div>${body}`, { device: shown, dark: isDarkScene(name), address })}</section>`;
   };
   let hasLabelCard = false;
+  const freeFont = (FACELESS_FONTS[style.font] || FACELESS_FONTS.fredoka).family;
+  const freeMono = (engine && FACELESS_FONTS[FACELESS_TEMPLATE_MONO[style.template]]?.family) || 'monospace';
+  // Ecran compose par Claude : ses couleurs viennent de la DA, l avatar (buste ou tete) est pose par le moteur.
+  const freeSection = (source) => {
+    const name = bgFor(source);
+    const hidden = T.noAvatar || source.avatar?.hidden;
+    const visual = hidden ? null : avatarVisual({ expr: source.avatar?.expr }, source.avatar || {});
+    const spot = visual?.mode === 'body' ? { x: 315, y: 1299, w: 450, h: 621 } : { x: 70, y: 1510, w: 360, h: 339 };
+    const avatar = visual ? fx(`<div class="avatar">${visual.html}</div>`, { ...spot, enter: 'rise', rot: 0, boil: 0, z: 5 }) : '';
+    const screenHtml = freeSceneHtml(source, { key: nextSeed(), vars: freeVars(style, name, { font: freeFont, mono: freeMono }), avatarMode: visual?.mode || 'none' });
+    return section(source, name, screenHtml + avatar, '');
+  };
   const scenesHtml = timeline.scenes.map((source) => {
+    if (source.layout === FREE_LAYOUT) return freeSection(source);
     // Capture seule : l image (qui contient deja sa propre fenetre) est posee au centre, sans carte, cadre ni appareil.
     if (source.layout === 'photo' && source.frame === 'bare' && source.image && T.illustrations[source.image]) {
       return section(source, bgFor(source), bareShotHtml(source, ctx), '');
@@ -1021,7 +1040,8 @@ export function buildFacelessHtml(timeline, options = {}) {
       // Haut : sous la zone de l interface TikTok ; bas : sous le mot geant ou sur le buste. Les modeles
       // animes respectent aussi le choix de la DA (haut = leur place d origine).
       // Avec un appareil, les sous-titres sortent de l ecran : au-dessus de lui, ou en dessous.
-      captionTop: device ? (top ? 180 : ENGINE_CAPTION_BOTTOM) : (engine ? (top ? engine.captionTop : ENGINE_CAPTION_BOTTOM) : (top ? 150 : (s.layout === 'word' ? 840 : 1400))),
+      // Ecran compose : les sous-titres restent en haut, le bas appartient a l avatar.
+      captionTop: s.layout === FREE_LAYOUT ? 170 : (device ? (top ? 180 : ENGINE_CAPTION_BOTTOM) : (engine ? (top ? engine.captionTop : ENGINE_CAPTION_BOTTOM) : (top ? 150 : (s.layout === 'word' ? 840 : 1400)))),
     })),
   };
 

@@ -1,3 +1,5 @@
+import { isFreePlan, reviseFreePlan } from '../../utils/facelessFreeGenerator.js';
+import { startPlanJob } from '../../utils/facelessPlanJobs.js';
 import { retouchFacelessPlan, sanitizeFacelessPlan } from '../../utils/facelessPlanGenerator.js';
 import { loadFacelessPlanContext } from '../../utils/facelessPlanRequest.js';
 
@@ -32,6 +34,20 @@ export default defineEventHandler(async (event) => {
     });
   } catch {
     return sendError(event, createError({ statusCode: 400, statusMessage: 'Plan invalide (2 scènes au moins, avec du texte dit)' }));
+  }
+
+  if (isFreePlan(current)) {
+    const jobId = startPlanJob(user.id, () => reviseFreePlan({
+      plan: current,
+      instruction,
+      persona: context.persona,
+      targetSeconds: context.targetSeconds,
+      captions: context.captions,
+      style: context.style,
+      packEntries: context.packEntries,
+      toneTags: clone,
+    }));
+    return { jobId };
   }
 
   try {
