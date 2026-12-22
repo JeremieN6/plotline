@@ -616,10 +616,20 @@ function buildRuntime(fontFamilies, extraLoads = []) {
       const dur = sc.end - sc.start;
       el.querySelectorAll('.fx, .wd').forEach((f) => place(f, local, t, dur, data.firstFrame && i === 0));
       // Ecran compose : ses animations CSS sont figees et placees a l instant voulu (rendu image par image).
-      el.querySelectorAll('.free-stage').forEach((stage) => stage.getAnimations({ subtree: true }).forEach((animation) => {
-        animation.pause();
-        animation.currentTime = Math.max(0, t - sc.start) * 1000;
-      }));
+      // Un element marque data-at reste cache jusqu au mot dit, et ses animations partent de cet instant.
+      el.querySelectorAll('.free-stage').forEach((stage) => {
+        const since = Math.max(0, t - sc.start);
+        const cueOf = (node) => (node && sc.cues && sc.cues[node.getAttribute('data-at')]) || 0;
+        stage.querySelectorAll('[data-at]').forEach((node) => {
+          if (since < cueOf(node)) node.style.setProperty('visibility', 'hidden', 'important');
+          else node.style.removeProperty('visibility');
+        });
+        stage.getAnimations({ subtree: true }).forEach((animation) => {
+          const target = animation.effect && animation.effect.target;
+          animation.pause();
+          animation.currentTime = Math.max(0, since - cueOf(target && target.closest('[data-at]'))) * 1000;
+        });
+      });
       // Ligne active (liste) : sa couleur passe a la dominante en 0,2 s, jusqu a la ligne suivante.
       el.querySelectorAll('[data-hl-from]').forEach((r) => {
         const from = +r.dataset.hlFrom, until = r.dataset.hlUntil != null ? +r.dataset.hlUntil : Infinity;
@@ -1036,6 +1046,7 @@ export function buildFacelessHtml(timeline, options = {}) {
     capPos: top ? 'top' : 'bottom',
     capOn: timeline.scenes.some((s) => (s.captionChunks || []).length > 0),
     scenes: timeline.scenes.map((s) => ({
+      ...(s.cues ? { cues: Object.fromEntries(s.cues.map((c) => [c.word, c.at])) } : {}),
       start: s.start,
       end: s.end,
       bg: bgFor(s),

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { freeGeometry, parseFreeResponse, sanitizeFreeCss, sanitizeFreeHtml, splitKeyframes } from '../server/utils/facelessFree.js';
+import { freeCueWords, freeGeometry, parseFreeResponse, sanitizeFreeCss, sanitizeFreeHtml, splitKeyframes } from '../server/utils/facelessFree.js';
 import { generateFreePlan, resolveFreeModel, reviseFreePlan } from '../server/utils/facelessFreeGenerator.js';
 import { sanitizeFacelessPlan } from '../server/utils/facelessPlanGenerator.js';
 import { normalizeFacelessStyle } from '../server/utils/facelessStyle.js';
+import { layoutFacelessTimelineFromTrack } from '../server/utils/facelessTimeline.js';
 
 const style = normalizeFacelessStyle({});
 const packEntries = { sad: { mode: 'head', url: 'https://x/sad.png' }, 'body-shrug': { mode: 'body', url: 'https://x/shrug.png' } };
@@ -103,4 +104,13 @@ test('le modele choisi est celui envoye a Claude, jamais un identifiant libre', 
   let asked = '';
   await generateFreePlan({ idea: 'quota', style, packEntries, model: 'opus', createMessage: async (request) => { asked = request.model; return reply(REPLY); }, check: async (pages) => pages.map(() => []) });
   assert.equal(asked, 'claude-opus-5-5');
+});
+
+test('un element marque data-at est cale sur le mot dit', () => {
+  const html = sanitizeFreeHtml('<div data-at="quota">A</div><p data-at="absent">B</p><i data-at="quota">C</i>');
+  assert.deepEqual(freeCueWords(html), ['quota', 'absent']);
+  const plan = { scenes: [{ layout: 'free', say: 'Elle a vidé le quota.', html, items: [], sfx: [], avatar: { hidden: true } }] };
+  const words = ['Elle', 'a', 'vidé', 'le', 'quota.'].map((text, i) => ({ text, start: i, end: i + 0.8 }));
+  const [scene] = layoutFacelessTimelineFromTrack(plan, { path: 'x', duration: 5, words }, { leadIn: 0, visualLead: 0 }).scenes;
+  assert.deepEqual(scene.cues, [{ word: 'quota', at: 4 }, { word: 'absent', at: 0 }]);
 });

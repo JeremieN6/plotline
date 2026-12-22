@@ -8,6 +8,7 @@
  * bruitage) peuvent etre donnes en secondes ou par un MOT de la phrase.
  */
 
+import { FREE_LAYOUT, freeCueWords } from './facelessFree.js';
 import { stripAudioTags } from './audioTags.js';
 import { flattenTiers, rebuildTiers } from './facelessTierList.js';
 
@@ -244,6 +245,8 @@ function placeScenes(spec, segments, voice, opts) {
       ...(scene.layout === 'tier' && Array.isArray(scene.tiers) ? { tiers: resolveTierCues(scene.tiers, words) } : {}),
       beats: resolveList(scene.avatar?.beats, words),
       sfx: resolveList(scene.sfx, words),
+      // Ecran compose : chaque element marque `data-at` apparait quand son mot est dit.
+      ...(scene.layout === FREE_LAYOUT ? { cues: freeCueWords(scene.html).map((word) => ({ word, at: resolveCue(word, words) })) } : {}),
     };
   });
 
@@ -310,6 +313,7 @@ function finishTimeline(spec, placed, voice, opts) {
     if (scene.images) scene.images = scene.images.map((im, k) => ({ ...im, at: k === 0 ? 0 : im.at + offset }));
     // Classement : chaque logo arrive a son mot dit (un repere a 0 reste au debut visuel de la scene).
     if (scene.tiers) scene.tiers = scene.tiers.map((row) => ({ ...row, items: row.items.map((it) => ({ ...it, at: it.at > 0 ? it.at + offset : 0 })) }));
+    if (scene.cues) scene.cues = scene.cues.map((c) => ({ ...c, at: c.at > 0 ? c.at + offset : 0 }));
     scene.beats = scene.beats.map((b) => ({ ...b, at: b.at > 0 ? b.at + offset : 0 }));
     scene.sfx = scene.sfx.map((s) => ({ ...s, at: s.at > 0 ? s.at + offset : 0 }));
     scene.captionChunks = scene.captions

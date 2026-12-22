@@ -55,6 +55,7 @@ export function buildFreeSystemPrompt({ targetSeconds = 30, persona = null, styl
     '- Lu sur un telephone : texte court, jamais la phrase entiere, titres de 72 px au moins, tout autre texte de 40 px au moins (28 px seulement pour un detail qu on n a pas besoin de lire). Peu d elements, mais grands.',
     '- Pas de fenetre dans une fenetre : n imbrique pas de cadres les uns dans les autres.',
     '- Animations d entree en CSS (@keyframes), moins de 2 s, etat final lisible. Un element purement decoratif porte data-deco.',
+    '- CALAGE SUR LA VOIX : tout element qui illustre un mot porte data-at="mot", recopie EXACTEMENT depuis le SAY de cet ecran (un a trois mots consecutifs). Il reste cache jusqu a ce que le mot soit dit, puis son animation demarre : delais de 0,3 s au plus. Pas sur le tout dernier mot du SAY : l element ne resterait qu un instant. Le fond de la composition (ce qui est la des le debut) ne porte pas data-at : l ecran n est jamais vide au depart.',
     '- Prefixe TOUTES les classes, les identifiants et les @keyframes par s suivi du numero de l ecran (s3-carte).',
     '- CSS compact : 2 500 caracteres au plus par ecran.',
     '- CADRE: aucun par defaut. CADRE: ordinateur seulement quand il faut REGARDER un site ou une interface pour comprendre la phrase, sur 3 ecrans au plus par video. Avec ce cadre, ne dessine pas toi-meme de barre ni de fenetre de navigateur.',

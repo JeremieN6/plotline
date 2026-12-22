@@ -152,7 +152,9 @@ export function buildScenePreviewPage(rawScene, { style, packEntries = {}, illus
   const { plan, track } = buildScenePreview(rawScene, { style, packEntries, illustrations });
   const timeline = layoutFacelessTimelineFromTrack(plan, track, { leadIn: 0, gap: 0, tail: 0.6, visualLead: 0 });
   const first = timeline.scenes[0];
-  const time = Number(Math.min(first.end - 0.05, first.start + 0.85 * (first.end - first.start)).toFixed(2));
+  // Ecran cale sur les mots : on montre la fin, quand tout est apparu.
+  const shown = first.cues?.length ? 1 : 0.85;
+  const time = Number(Math.min(first.end - 0.05, first.start + shown * (first.end - first.start)).toFixed(2));
   return { html: buildFacelessHtml(timeline, { style, packEntries, illustrations, opening }), time, plan };
 }
 
