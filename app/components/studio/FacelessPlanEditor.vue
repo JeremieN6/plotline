@@ -115,7 +115,8 @@
             </UiField>
           </div>
           <p class="text-xs leading-5 text-ui-ink-muted">
-            <span v-if="scene.idea">À l’écran : {{ scene.idea }}. </span>Pour changer le dessin, demande-le à Claude plus bas (« scène {{ index + 1 }} : … »).
+            <span v-if="index === 0 && OPENING_TEMPLATES.includes(template)">Ouverture de la vidéo : la phrase s’affiche en très grand avec l’avatar, à la place du dessin. </span>
+            <span v-else-if="scene.idea">À l’écran : {{ scene.idea }}. </span>Pour changer le dessin, demande-le à Claude plus bas (« scène {{ index + 1 }} : … »).
           </p>
         </template>
 
@@ -471,6 +472,8 @@ function layoutOptions(scene) {
   return keys.map((value) => ({ value, label: LAYOUT_LABELS[value] }))
 }
 
+// DA dont la premiere scene montre la phrase en grand (miroir de server/utils/facelessOpening.js).
+const OPENING_TEMPLATES = ['dashboard', 'fenetre', 'editeur']
 // Ecran compose par Claude : avatar (buste ou tete du pack de la persona) et cadre d ordinateur.
 const SCREEN_OPTIONS = [
   { value: 'none', label: 'Sans écran' },

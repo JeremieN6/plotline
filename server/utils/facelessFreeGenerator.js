@@ -5,6 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AVATAR_PACK_CATALOG } from '../data/facelessAvatarCatalog.js';
 import { FACELESS_FONTS } from '../data/facelessThemes.js';
 import { FREE_LAYOUT, FREE_SAFE, declarations, freeVars, parseFreeResponse, sanitizeFreeCss, sanitizeFreeHtml } from './facelessFree.js';
+import { OPENING_TEMPLATES } from './facelessOpening.js';
 import { describeFacelessPersona, facelessPlanModel, sanitizeFacelessPlan, toneTagPromptLines, directionBlock } from './facelessPlanGenerator.js';
 import { checkFreePages } from './facelessRenderer.js';
 import { TEXT_STYLE_PROMPT_LINES } from './textStyleRules.js';
@@ -61,6 +62,11 @@ export function buildFreeSystemPrompt({ targetSeconds = 30, persona = null, styl
     '- CADRE: aucun par defaut. CADRE: ordinateur seulement quand il faut REGARDER un site ou une interface pour comprendre la phrase, sur 3 ecrans au plus par video. Avec ce cadre, ne dessine pas toi-meme de barre ni de fenetre de navigateur.',
     '',
     ...poseLines(packEntries),
+    ...(OPENING_TEMPLATES.includes(style?.template) ? [
+      '',
+      'OUVERTURE (ECRAN 1)',
+      'L outil affiche lui-meme le SAY de l ECRAN 1 en tres grand avec l avatar : ce SAY est une accroche de 12 mots au plus qui donne envie de rester, POSE en buste si possible, et un dessin tres simple (il ne sera pas montre).',
+    ] : []),
     '',
     'FORMAT DE REPONSE, sans rien d autre (ni JSON, ni balises markdown) :',
     'TITRE: titre court de la video',

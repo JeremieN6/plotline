@@ -1,3 +1,6 @@
+import { stripEmphasis } from './facelessTimeline.js';
+import { stripAudioTags } from './audioTags.js';
+import { OPENING_TEMPLATES } from './facelessOpening.js';
 import { buildChibiSvg } from './facelessAvatar.js';
 import { FREE_LAYOUT, fixFreeContrast, freeSceneHtml, freeVars } from './facelessFree.js';
 import { FACELESS_FONTS, FACELESS_TEMPLATE_EXTRA_FONTS, FACELESS_TEMPLATE_MONO } from '../data/facelessThemes.js';
@@ -618,7 +621,8 @@ function buildRuntime(fontFamilies, extraLoads = []) {
       // Ecran compose : ses animations CSS sont figees et placees a l instant voulu (rendu image par image).
       // Un element marque data-at reste cache jusqu au mot dit, et ses animations partent de cet instant.
       el.querySelectorAll('.free-stage').forEach((stage) => {
-        const since = Math.max(0, t - sc.start);
+        // Premiere scene de la video : tout est en place des la premiere image.
+        const since = data.firstFrame && i === 0 ? 3600 : Math.max(0, t - sc.start);
         const cueOf = (node) => (node && sc.cues && sc.cues[node.getAttribute('data-at')]) || 0;
         stage.querySelectorAll('[data-at]').forEach((node) => {
           if (since < cueOf(node)) node.style.setProperty('visibility', 'hidden', 'important');
@@ -1018,8 +1022,15 @@ export function buildFacelessHtml(timeline, options = {}) {
     const screenHtml = freeSceneHtml(source, { key: nextSeed(), vars: freeVars(style, name, { font: freeFont, mono: freeMono }), avatarMode: visual?.mode || 'none' });
     return section(source, name, screenHtml + avatar, '');
   };
+  // Ouverture : un ecran compose commence presque vide. La premiere scene reprend l ouverture de la DA (la phrase
+  // entiere en tres grand, l avatar deja en place), sans cadre d ecran. Les DA sans ouverture gardent l ecran compose.
+  const freeOpening = (source) => {
+    const scene = { ...source, __orig: source, layout: 'title', title: '', tab: '', text: stripEmphasis(stripAudioTags(source.say)) };
+    const name = bgFor(scene);
+    return section(source, name, engine.scene(scene, { ...ctx, style: { ...style, screenFrame: false } }), '');
+  };
   const scenesHtml = timeline.scenes.map((source) => {
-    if (source.layout === FREE_LAYOUT) return freeSection(source);
+    if (source.layout === FREE_LAYOUT) return engine && OPENING_TEMPLATES.includes(style.template) && ctx.isOpening(source) ? freeOpening(source) : freeSection(source);
     // Capture seule : l image (qui contient deja sa propre fenetre) est posee au centre, sans carte, cadre ni appareil.
     if (source.layout === 'photo' && source.frame === 'bare' && source.image && T.illustrations[source.image]) {
       return section(source, bgFor(source), bareShotHtml(source, ctx), '');
