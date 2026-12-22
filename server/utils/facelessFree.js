@@ -284,3 +284,65 @@ export function measureFreeScreen(safe) {
   }
   return [...new Set(issues)].slice(0, 8);
 }
+
+/**
+ * Rend lisible le texte des ecrans composes, quelle que soit la DA : un texte peu contraste avec ce qui est
+ * peint derriere lui (ex. accent identique au fond) prend une couleur de la DA qui se lit. Injectee telle
+ * quelle dans la page de rendu : ne depend de rien d exterieur. Les formes dessinees ne sont pas touchees.
+ */
+export function fixFreeContrast(stage) {
+  const parse = (value) => {
+    const text = String(value || '').trim();
+    const hex = /^#([0-9a-f]{6})$/i.exec(text);
+    if (hex) return { rgb: [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)), a: 1 };
+    const parts = (text.match(/[\d.]+/g) || []).map(Number);
+    if (/^rgba?\(/.test(text)) return { rgb: parts.slice(0, 3), a: parts.length > 3 ? parts[3] : 1 };
+    if (/^color\(srgb/.test(text)) return { rgb: parts.slice(0, 3).map((n) => n * 255), a: parts.length > 3 ? parts[3] : 1 };
+    return null;
+  };
+  const light = (rgb) => rgb.map((c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; })
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const contrast = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
+
+  // Les animations sont placees a leur fin le temps de mesurer, puis remises au debut.
+  const animations = stage.getAnimations({ subtree: true });
+  animations.forEach((a) => {
+    const end = a.effect ? a.effect.getComputedTiming().endTime : 0;
+    a.pause();
+    a.currentTime = Number.isFinite(end) ? Math.max(0, end - 1) : 0;
+  });
+
+  const vars = getComputedStyle(stage);
+  const back = (parse(vars.getPropertyValue('--bg')) || { rgb: [255, 255, 255] }).rgb;
+  const choices = ['--ink', '--cardink'].map((name) => vars.getPropertyValue(name).trim()).concat(['#111111', '#ffffff']);
+  const all = [...stage.querySelectorAll('*')];
+  const painted = [];
+  all.forEach((el, order) => {
+    const svgShape = el instanceof SVGElement && /^(rect|circle|ellipse|path|polygon)$/i.test(el.tagName);
+    const style = getComputedStyle(el);
+    const color = parse(svgShape ? style.fill : style.backgroundColor);
+    if (!color || color.a < 0.5) return;
+    painted.push({ el, order, rgb: color.rgb, box: el.getBoundingClientRect() });
+  });
+
+  all.forEach((el, order) => {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return;
+    const style = getComputedStyle(el);
+    const inSvg = el instanceof SVGElement;
+    const color = parse(inSvg ? style.fill : style.color);
+    const box = el.getBoundingClientRect();
+    if (!color || !box.width) return;
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    // Ce qui est peint sous le centre du texte : lui-meme, un parent ou un element place avant lui.
+    const under = painted.filter((p) => (p.order <= order || p.el.contains(el))
+      && x >= p.box.left && x <= p.box.right && y >= p.box.top && y <= p.box.bottom).pop();
+    const behind = under ? under.rgb : back;
+    if (contrast(color.rgb, behind) >= 3) return;
+    const best = choices.find((c) => parse(c) && contrast(parse(c).rgb, behind) >= 4.5)
+      || (contrast([255, 255, 255], behind) > contrast([17, 17, 17], behind) ? '#ffffff' : '#111111');
+    el.style.setProperty(inSvg ? 'fill' : 'color', best, 'important');
+  });
+
+  animations.forEach((a) => { a.currentTime = 0; });
+}

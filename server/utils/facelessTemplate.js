@@ -1,5 +1,5 @@
 import { buildChibiSvg } from './facelessAvatar.js';
-import { FREE_LAYOUT, freeSceneHtml, freeVars } from './facelessFree.js';
+import { FREE_LAYOUT, fixFreeContrast, freeSceneHtml, freeVars } from './facelessFree.js';
 import { FACELESS_FONTS, FACELESS_TEMPLATE_EXTRA_FONTS, FACELESS_TEMPLATE_MONO } from '../data/facelessThemes.js';
 import { normalizeFacelessStyle } from './facelessStyle.js';
 import { FENETRE_CAPTION_TOP, fenetreCss, fenetreScene } from './facelessTemplateFenetre.js';
@@ -469,6 +469,7 @@ function buildRuntime(fontFamilies, extraLoads = []) {
   ${isPhoneShape.toString()}
   ${computerGeometry.toString()}
   ${phoneGeometry.toString()}
+  ${fixFreeContrast.toString()}
   const data = JSON.parse(document.getElementById('timeline').textContent);
   const scenes = [...document.querySelectorAll('.scene')];
   const caps = document.getElementById('captions');
@@ -876,6 +877,8 @@ function buildRuntime(fontFamilies, extraLoads = []) {
       canvas.style.top = (phone ? 0 : g.canvasTop) + 'px';
       canvas.style.transform = 'scale(' + g.scale.toFixed(4) + ')';
     });
+    // Ecrans composes : apres la mise en place, le texte illisible sur son fond est recolore.
+    document.querySelectorAll('.free-stage').forEach(fixFreeContrast);
     scenes.forEach((s) => { s.style.display = 'none'; });
     return true;
   });

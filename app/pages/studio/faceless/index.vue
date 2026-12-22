@@ -185,7 +185,7 @@
           <div v-if="voiceMode !== 'own' && !plan" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
             <UiSwitch v-model="freeScreens" label="Écrans composés par Claude" />
             <p class="ml-14 text-xs leading-5 text-ui-ink-muted">
-              Claude dessine chaque écran et choisit l’avatar selon la phrase. Compte plusieurs minutes et environ 0,65 $ par vidéo (estimation), en plus de la voix.
+              Claude dessine chaque écran et choisit l’avatar selon la phrase. Compte plusieurs minutes et environ 0,45 à 0,90 $ par vidéo selon le modèle, en plus de la voix.
             </p>
           </div>
 
