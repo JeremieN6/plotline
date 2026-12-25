@@ -115,7 +115,7 @@
             </UiField>
           </div>
           <p class="text-xs leading-5 text-ui-ink-muted">
-            <span v-if="index === 0 && OPENING_TEMPLATES.includes(template)">Ouverture de la vidéo : la phrase s’affiche en très grand avec l’avatar, à la place du dessin. </span>
+            <span v-if="index === 0 && OPENING_TEMPLATES.includes(template) && plan.opening !== false">Ouverture de la vidéo : la phrase s’affiche en très grand avec l’avatar, à la place du dessin. </span>
             <span v-else-if="scene.idea">À l’écran : {{ scene.idea }}. </span>Pour changer le dessin, demande-le à Claude plus bas (« scène {{ index + 1 }} : … »).
           </p>
         </template>
@@ -329,6 +329,14 @@
       </li>
     </ol>
 
+    <!-- Sur un plan a creer, l interrupteur vit dans les reglages de la page ; ici, seulement pour une video deja faite. -->
+    <UiSwitch
+      v-if="mode === 'edit' && OPENING_TEMPLATES.includes(template)"
+      :model-value="plan.opening !== false"
+      label="Ouverture en grande phrase"
+      @update:model-value="plan.opening = $event"
+    />
+
     <div v-if="mode !== 'edit'" class="space-y-2 rounded-ui-card border border-ui-line-soft bg-ui-subtle p-3">
       <UiField
         label="Demander à Claude de réviser le plan"
@@ -472,8 +480,6 @@ function layoutOptions(scene) {
   return keys.map((value) => ({ value, label: LAYOUT_LABELS[value] }))
 }
 
-// DA dont la premiere scene montre la phrase en grand (miroir de server/utils/facelessOpening.js).
-const OPENING_TEMPLATES = ['dashboard', 'fenetre', 'editeur']
 // Ecran compose par Claude : avatar (buste ou tete du pack de la persona) et cadre d ordinateur.
 const SCREEN_OPTIONS = [
   { value: 'none', label: 'Sans écran' },
@@ -595,7 +601,7 @@ async function showPreview(index) {
   try {
     const result = await $fetch('/api/faceless/scene-preview', {
       method: 'POST',
-      body: { scene: JSON.parse(JSON.stringify(scene)), opening: index === 0, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
+      body: { scene: JSON.parse(JSON.stringify(scene)), opening: index === 0, noOpening: plan.value.opening === false || undefined, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
     })
     previews.value = { ...previews.value, [index]: { image: result.image, missing: result.missing } }
   } catch (error) {

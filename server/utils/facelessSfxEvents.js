@@ -110,12 +110,12 @@ export function sceneSoundEvents(scene, { template = 'classic' } = {}) {
  * Pur : bruitages du moteur pour toutes les scenes, au format de la timeline
  * ([{ name, start, gain, scene, cued, engine, role, weight }]), avec le son de la palette de la DA pour chaque role.
  */
-export function engineSfx(scenes, style, paletteKey = 'full') {
+export function engineSfx(scenes, style, paletteKey = 'full', { opening = true } = {}) {
   const palette = FACELESS_SFX_PALETTES[paletteKey];
   const out = [];
   (scenes || []).forEach((scene, index) => {
     // Ouverture de l Editeur : la phrase est deja affichee, aucun code ne se tape, donc pas de bruit de frappe.
-    const noTyping = index === 0 && style?.template === 'editeur' && canOpen(scene, { drawsCompare: false });
+    const noTyping = opening && index === 0 && style?.template === 'editeur' && canOpen(scene, { drawsCompare: false });
     for (const event of sceneSoundEvents(scene, { template: style?.template })) {
       if (noTyping && event.role === 'write') continue;
       // Premiere scene composee : tout est en place des la premiere image, aucun son d apparition.

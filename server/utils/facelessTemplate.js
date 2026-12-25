@@ -617,7 +617,8 @@ function buildRuntime(fontFamilies, extraLoads = []) {
       // (arrondir t lui-meme laissait une image vide a chaque changement).
       const local = smooth ? (t - sc.start) : Math.floor((t - sc.start) * 12 + 1e-6) / 12;
       const dur = sc.end - sc.start;
-      el.querySelectorAll('.fx, .wd').forEach((f) => place(f, local, t, dur, data.firstFrame && i === 0));
+      const head = i === 0 ? (data.headStart || 0) : 0;
+      el.querySelectorAll('.fx, .wd').forEach((f) => place(f, local + head, t, dur, data.firstFrame && i === 0));
       // Ecran compose : ses animations CSS sont figees et placees a l instant voulu (rendu image par image).
       // Un element marque data-at reste cache jusqu au mot dit, et ses animations partent de cet instant.
       el.querySelectorAll('.free-stage').forEach((stage) => {
@@ -631,7 +632,8 @@ function buildRuntime(fontFamilies, extraLoads = []) {
         stage.getAnimations({ subtree: true }).forEach((animation) => {
           const target = animation.effect && animation.effect.target;
           animation.pause();
-          animation.currentTime = Math.max(0, since - cueOf(target && target.closest('[data-at]'))) * 1000;
+          const cue = cueOf(target && target.closest('[data-at]'));
+          animation.currentTime = Math.max(0, since - cue + (cue ? 0 : head)) * 1000;
         });
       });
       // Ligne active (liste) : sa couleur passe a la dominante en 0,2 s, jusqu a la ligne suivante.
@@ -970,6 +972,9 @@ export function bareShotHtml(scene, ctx) {
     + (withAvatar ? avatarBlock(scene, { pos: 'photo-low', mode: 'head' }) : '');
 }
 
+/** Secondes d animation deja jouees a la premiere image quand l ouverture est coupee (jamais d ecran vide). */
+export const OPENING_OFF_HEAD_START = 0.5;
+
 export function buildFacelessHtml(timeline, options = {}) {
   seedCounter = 1;
   const style = options.style || normalizeFacelessStyle({});
@@ -996,7 +1001,7 @@ export function buildFacelessHtml(timeline, options = {}) {
     logoGrid: (images, box, opts = {}) => logoGridHtml(images, box, { fx, url: (id) => `${FACELESS_ASSET_ORIGIN}/illustration/${encodeURIComponent(id)}.jpg`, ...opts }),
     isLast: (scene) => (scene.__orig || scene) === timeline.scenes[timeline.scenes.length - 1],
     // Premiere scene de la VIDEO (`options.opening: false` : apercu d une scene qui n est pas la premiere).
-    isOpening: (scene) => options.opening !== false && (scene.__orig || scene) === timeline.scenes[0],
+    isOpening: (scene) => options.opening !== false && !options.noOpening && (scene.__orig || scene) === timeline.scenes[0],
     seed: nextSeed,
   };
   const bgFor = (scene) => (engine?.bg ? engine.bg(scene) : bgOf(scene));
@@ -1052,7 +1057,9 @@ export function buildFacelessHtml(timeline, options = {}) {
   const top = style.captions.position === 'top';
   const runtimeData = {
     motion: style.motion,
-    firstFrame: options.opening !== false,
+    firstFrame: options.opening !== false && !options.noOpening,
+    // Ouverture coupee : la premiere scene bouge des la premiere image (ses animations ont deja commence).
+    headStart: options.noOpening ? OPENING_OFF_HEAD_START : 0,
     capWrap: Boolean(engine?.capWrap),
     capPos: top ? 'top' : 'bottom',
     capOn: timeline.scenes.some((s) => (s.captionChunks || []).length > 0),

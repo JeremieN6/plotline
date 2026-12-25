@@ -212,3 +212,6 @@ export function cueIsSpoken(say, cue) {
   }
   return false
 }
+
+/** DA dont la premiere scene montre la phrase en grand (miroir de server/utils/facelessOpening.js). */
+export const OPENING_TEMPLATES = ['dashboard', 'fenetre', 'editeur']

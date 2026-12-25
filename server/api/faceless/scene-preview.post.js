@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
       style,
       // Seule la premiere scene du plan prend le dessin d ouverture de la video.
       opening: body?.opening === true,
+      noOpening: body?.noOpening === true,
       packEntries: readyPackEntries(style),
       illustrations: profileId ? readyIllustrations(style) : {},
     });

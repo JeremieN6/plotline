@@ -9,6 +9,14 @@ export const OPENING_TEMPLATES = ['dashboard', 'fenetre', 'editeur'];
 
 const OPENING_LAYOUTS = ['hook', 'title', 'avatar'];
 
+/** Pur : l ouverture est active sauf si le createur l a coupee sur ce plan (`opening: false`). */
+export const hasOpening = (plan) => plan?.opening !== false;
+
+/** Pur : reporte le choix d un plan sur celui qui le remplace (revision ou retouche ecrite par Claude). */
+export function withOpeningChoice(plan, previous) {
+  return hasOpening(previous) ? plan : { ...plan, opening: false };
+}
+
 /** Pur : la phrase affichee par l ouverture. */
 export const openingText = (scene) => String(scene?.text || scene?.title || '').trim();
 

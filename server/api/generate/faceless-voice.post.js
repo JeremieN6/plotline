@@ -101,5 +101,6 @@ export default defineEventHandler(async (event) => {
     illustrations: persona ? readyIllustrations(style) : {},
     maxNew,
     userId: user.id,
+    openingPhrase: field('openingPhrase') !== 'false',
   });
 });

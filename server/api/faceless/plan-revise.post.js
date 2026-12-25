@@ -2,6 +2,7 @@ import { isFreePlan, reviseFreePlan } from '../../utils/facelessFreeGenerator.js
 import { startPlanJob } from '../../utils/facelessPlanJobs.js';
 import { retouchFacelessPlan, sanitizeFacelessPlan } from '../../utils/facelessPlanGenerator.js';
 import { loadFacelessPlanContext } from '../../utils/facelessPlanRequest.js';
+import { withOpeningChoice } from '../../utils/facelessOpening.js';
 
 const MAX_INSTRUCTION = 1000;
 
@@ -63,7 +64,7 @@ export default defineEventHandler(async (event) => {
       illustrations: context.illustrations,
       toneTags: clone,
     });
-    return { plan };
+    return { plan: withOpeningChoice(plan, current) };
   } catch (error) {
     console.warn('[faceless-plan] revision impossible', error?.message);
     return sendError(event, createError({ statusCode: 502, statusMessage: 'Claude n a pas pu réviser le plan, reformule ta consigne.' }));

@@ -2,6 +2,7 @@ import { MAX_DIRECTION, MAX_SOURCE_TEXT, generateFacelessPlan, normalizeSourceTe
 import { generateFreePlan } from '../../utils/facelessFreeGenerator.js';
 import { startPlanJob } from '../../utils/facelessPlanJobs.js';
 import { loadFacelessPlanContext } from '../../utils/facelessPlanRequest.js';
+import { withOpeningChoice } from '../../utils/facelessOpening.js';
 
 const MAX_IDEA_LENGTH = 2000;
 
@@ -41,6 +42,7 @@ export default defineEventHandler(async (event) => {
       style: context.style,
       packEntries: context.packEntries,
       toneTags: context.voice.voiceMode === 'clone',
+      openingPhrase: body?.openingPhrase !== false,
     }));
     return { jobId };
   }
@@ -59,7 +61,7 @@ export default defineEventHandler(async (event) => {
       maxNew: context.maxNew,
       toneTags: context.voice.voiceMode === 'clone',
     });
-    return { plan, voiceMode: context.voice.voiceMode, targetSeconds: context.targetSeconds };
+    return { plan: withOpeningChoice(plan, { opening: body?.openingPhrase !== false }), voiceMode: context.voice.voiceMode, targetSeconds: context.targetSeconds };
   } catch (error) {
     console.warn('[faceless-plan] ecriture du plan impossible', error?.message);
     return sendError(event, createError({ statusCode: 502, statusMessage: 'Claude n a pas pu écrire le plan, réessaie ou reformule.' }));

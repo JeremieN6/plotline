@@ -5,7 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AVATAR_PACK_CATALOG } from '../data/facelessAvatarCatalog.js';
 import { FACELESS_FONTS } from '../data/facelessThemes.js';
 import { FREE_LAYOUT, FREE_SAFE, declarations, freeVars, parseFreeResponse, sanitizeFreeCss, sanitizeFreeHtml } from './facelessFree.js';
-import { OPENING_TEMPLATES } from './facelessOpening.js';
+import { OPENING_TEMPLATES, hasOpening, withOpeningChoice } from './facelessOpening.js';
 import { describeFacelessPersona, facelessPlanModel, sanitizeFacelessPlan, toneTagPromptLines, directionBlock } from './facelessPlanGenerator.js';
 import { checkFreePages } from './facelessRenderer.js';
 import { TEXT_STYLE_PROMPT_LINES } from './textStyleRules.js';
@@ -33,7 +33,7 @@ function poseLines(packEntries) {
   ];
 }
 
-export function buildFreeSystemPrompt({ targetSeconds = 30, persona = null, style, packEntries = null, toneTags = false } = {}) {
+export function buildFreeSystemPrompt({ targetSeconds = 30, persona = null, style, packEntries = null, toneTags = false, openingPhrase = true } = {}) {
   const words = Math.round(targetSeconds * WORDS_PER_SECOND);
   return [
     'Tu es le monteur d une video verticale sans visage filme (1080 x 1920). Tu ecris le script de la voix ET tu COMPOSES chaque ecran toi-meme en HTML + CSS + SVG.',
@@ -62,7 +62,11 @@ export function buildFreeSystemPrompt({ targetSeconds = 30, persona = null, styl
     '- CADRE: aucun par defaut. CADRE: ordinateur seulement quand il faut REGARDER un site ou une interface pour comprendre la phrase, sur 3 ecrans au plus par video. Avec ce cadre, ne dessine pas toi-meme de barre ni de fenetre de navigateur.',
     '',
     ...poseLines(packEntries),
-    ...(OPENING_TEMPLATES.includes(style?.template) ? [
+    ...(!openingPhrase ? [
+      '',
+      'OUVERTURE (ECRAN 1)',
+      'Le createur ne veut PAS d ecran titre : l ECRAN 1 ne montre ni grande carte ni phrase ecrite en entier. Il montre quelque chose EN TRAIN D AGIR (une interface, une alerte, une action) deja visible a la premiere image, qui bouge tout de suite : aucun data-at sur son element principal. SAY : une accroche de 12 mots au plus.',
+    ] : OPENING_TEMPLATES.includes(style?.template) ? [
       '',
       'OUVERTURE (ECRAN 1)',
       'L outil affiche lui-meme le SAY de l ECRAN 1 en tres grand avec l avatar : ce SAY est une accroche de 12 mots au plus qui donne envie de rester, POSE en buste si possible, et un dessin tres simple (il ne sera pas montre).',
@@ -144,15 +148,15 @@ function toPlan({ title, caption, scenes }, { captions, packIds, toneTags }) {
 }
 
 /** Ecrit un plan entierement compose. `createMessage` et `check` sont injectables (tests). */
-export async function generateFreePlan({ idea, sourceText = '', direction = '', persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, model, apiKey, createMessage, check = checkFreePages } = {}) {
-  const system = buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags });
+export async function generateFreePlan({ idea, sourceText = '', direction = '', persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, model, apiKey, createMessage, check = checkFreePages, openingPhrase = true } = {}) {
+  const system = buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags, openingPhrase });
   const messages = [{ role: 'user', content: userPrompt(idea, sourceText, direction) }];
   const text = await askClaude({ system, messages, model, apiKey, createMessage });
   messages.push({ role: 'assistant', content: text });
   const parsed = parseFreeResponse(text);
   if (parsed.scenes.length < 2) throw new Error('Claude n a pas compose d ecran exploitable');
   await fixLayout(parsed.scenes, { style, system, messages, model, apiKey, createMessage, check });
-  return toPlan(parsed, { captions, packIds: Object.keys(packEntries || {}), toneTags });
+  return withOpeningChoice(toPlan(parsed, { captions, packIds: Object.keys(packEntries || {}), toneTags }), { opening: openingPhrase });
 }
 
 const blockOf = (scene, index) => [
@@ -170,7 +174,7 @@ const blockOf = (scene, index) => [
 export async function reviseFreePlan({ plan, instruction, persona = null, targetSeconds = 30, captions = true, style, packEntries = null, toneTags = false, model, apiKey, createMessage, check = checkFreePages } = {}) {
   if (!String(instruction || '').trim()) throw new Error('Consigne de retouche vide');
   const system = [
-    buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags }),
+    buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags, openingPhrase: hasOpening(plan) }),
     '',
     'RETOUCHE',
     'Tu retouches une video existante. Applique la consigne et renvoie UNIQUEMENT les ecrans modifies, au meme format et avec le meme numero. Ne change un SAY que si la consigne porte sur ce qui est dit.',
@@ -185,7 +189,7 @@ export async function reviseFreePlan({ plan, instruction, persona = null, target
   const edited = changed.map((scene) => scenes[scene.index]).filter((scene) => scene.layout === FREE_LAYOUT);
   await fixLayout(edited, { style, system: buildFreeSystemPrompt({ targetSeconds, persona, style, packEntries, toneTags }), messages: [{ role: 'user', content: `Ecrans a controler :\n${edited.map(blockOf).join('\n')}` }, { role: 'assistant', content: 'Bien recu.' }], model, apiKey, createMessage, check });
   const next = toPlan({ title: plan.title, caption: plan.caption, scenes }, { captions, packIds: Object.keys(packEntries || {}), toneTags });
-  return { ...next, hashtags: plan.hashtags || [] };
+  return withOpeningChoice({ ...next, hashtags: plan.hashtags || [] }, plan);
 }
 
 export const isFreePlan = (plan) => Boolean(plan?.scenes?.some((scene) => scene.layout === FREE_LAYOUT));

@@ -130,7 +130,7 @@ export async function generateOwnVoicePlan({ scenes, directives = [], idea = '',
  * transcription -> coupes (Claude) -> audio nettoye -> plan -> montage.
  * `deps` rend chaque etape reseau injectable (tests).
  */
-export async function produceOwnVoiceVideo({ audio, idea = '', persona, captions = true, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, userId = null, onStep = () => {}, deps = {} } = {}) {
+export async function produceOwnVoiceVideo({ audio, idea = '', persona, captions = true, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, userId = null, openingPhrase = true, onStep = () => {}, deps = {} } = {}) {
   const type = detectAudioType(audio);
   if (!type) throw new Error('Format audio non reconnu (mp3, wav, m4a, ogg, flac ou webm)');
   const da = style || normalizeFacelessStyle({});
@@ -179,7 +179,9 @@ export async function produceOwnVoiceVideo({ audio, idea = '', persona, captions
   await assertPlanMediaReadable({ plan: planned, style: da, packEntries, illustrations, read });
 
   // Nouvelles images (payantes, autorisees et plafonnees en amont) : generees avant le rendu, comme en voix de synthese.
-  const { plan: montage, available } = await attachNewImages({ plan: planned, illustrations, generateNewIllustrations, onStep });
+  const attached = await attachNewImages({ plan: planned, illustrations, generateNewIllustrations, onStep });
+  const { available } = attached;
+  const montage = openingPhrase === false ? { ...attached.plan, opening: false } : attached.plan;
 
   onStep('render');
   const voice = { audio: cleaned, words: cleanWords };
@@ -192,10 +194,10 @@ export async function produceOwnVoiceVideo({ audio, idea = '', persona, captions
 }
 
 /** Lance le montage "ma voix" en tache de fond ; la requete HTTP repond tout de suite. */
-export function runOwnVoiceJob({ prisma, contentId, audio, idea, sourceArticle = '', persona, captions, style, illustrations = {}, maxNew = 0, userId, previousStatus }) {
+export function runOwnVoiceJob({ prisma, contentId, audio, idea, sourceArticle = '', persona, captions, style, illustrations = {}, maxNew = 0, userId, previousStatus, openingPhrase = true }) {
   return inBackground(prisma, contentId, previousStatus, async () => {
     const generateNewIllustrations = maxNew > 0 && persona && userId ? makeIllustrationGenerator({ prisma, userId, persona, style }) : null;
-    const result = await produceOwnVoiceVideo({ audio, idea, persona, captions, style, illustrations, maxNew, generateNewIllustrations, userId, onStep: logStep(contentId) });
+    const result = await produceOwnVoiceVideo({ audio, idea, persona, captions, style, illustrations, maxNew, generateNewIllustrations, userId, openingPhrase, onStep: logStep(contentId) });
     console.log(`[faceless-voice] contentId=${contentId} ${result.report.wordsHeard} mots entendus, ${result.report.wordsKept} gardes, ${result.report.cuts.length} coupe(s)`);
     const voiceUrl = await saveFacelessMedia(result.voice.audio, { folder: 'generated', extension: 'mp3', contentType: 'audio/mpeg' });
     await finalizeFaceless(prisma, contentId, {

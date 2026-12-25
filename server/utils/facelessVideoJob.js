@@ -17,6 +17,7 @@ import { addIllustration, appendStyleRule, normalizeFacelessStyle, readyPackEntr
 import { updateProfileStyle } from './facelessStyleStore.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
 import { buildFacelessHtml } from './facelessTemplate.js';
+import { hasOpening, withOpeningChoice } from './facelessOpening.js';
 import { layoutFacelessTimelineFromTrack } from './facelessTimeline.js';
 import { normalizeErrorMessage, saveGeneratedVideoBuffer } from './videoGeneration.js';
 
@@ -163,7 +164,7 @@ export async function renderFacelessFromPlan(plan, voice, { style = null, packEn
     const sfxDir = resolveFacelessSfxDir();
     // Palette de la DA, espacement et coupe des sons : voir facelessSfxPlan.js.
     const paletteKey = sfxPaletteKey(da);
-    const sfxTracks = finalizeSfx([...timeline.sfx, ...engineSfx(timeline.scenes, da, paletteKey)], timeline.scenes, { paletteKey })
+    const sfxTracks = finalizeSfx([...timeline.sfx, ...engineSfx(timeline.scenes, da, paletteKey, { opening: hasOpening(plan) })], timeline.scenes, { paletteKey })
       .map((s) => ({ path: join(sfxDir, `${s.name}.wav`), start: s.start, gain: s.gain, kind: 'sfx', maxDur: s.maxDur }))
       .filter((track) => existsSync(track.path));
 
@@ -173,7 +174,7 @@ export async function renderFacelessFromPlan(plan, voice, { style = null, packEn
     const assets = await loadPackAssets(plan, drawablePackEntries(da, packEntries), read, illustrations);
     const output = join(dir, 'faceless.mp4');
     await enqueueRender(() => renderFacelessVideo({
-      html: buildFacelessHtml(timeline, { style: da, packEntries, illustrations }), timeline, audioRawPath: audioRaw, outputPath: output, assets,
+      html: buildFacelessHtml(timeline, { style: da, packEntries, illustrations, noOpening: !hasOpening(plan) }), timeline, audioRawPath: audioRaw, outputPath: output, assets,
     }));
 
     return { video: await readFile(output), duration: timeline.duration };
@@ -223,7 +224,7 @@ export async function attachNewImages({ plan, illustrations = {}, generateNewIll
  * Le pipeline complet (sans base de donnees) : renvoie le MP4, le plan et la
  * voix. `plan` deja ecrit (essai) : Claude n est pas rappele.
  */
-export async function produceFacelessVideo({ idea, sourceText = '', direction = '', plan: givenPlan, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, freeScreens = false, freeModel, onStep = () => {} } = {}) {
+export async function produceFacelessVideo({ idea, sourceText = '', direction = '', plan: givenPlan, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style = null, illustrations = {}, maxNew = 0, generateNewIllustrations = null, freeScreens = false, freeModel, openingPhrase = true, onStep = () => {} } = {}) {
   const clone = voiceMode === 'clone';
   const da = style || normalizeFacelessStyle({});
   const packEntries = readyPackEntries(da);
@@ -233,8 +234,11 @@ export async function produceFacelessVideo({ idea, sourceText = '', direction = 
   let plan = givenPlan
     ? sanitizeFacelessPlan(givenPlan, { captions, packIds, illustrationIds: Object.keys(illustrations), illustrations, maxNew, allowTags: clone })
     : freeScreens
-      ? await generateFreePlan({ model: freeModel, idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, toneTags: clone })
+      ? await generateFreePlan({ model: freeModel, idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, toneTags: clone, openingPhrase })
       : await generateFacelessPlan({ idea, sourceText, direction, persona, targetSeconds, captions, style: da, packEntries, illustrations, maxNew, toneTags: clone });
+
+  // Plan ecrit a l instant : le choix du formulaire. Plan relu : il porte deja le sien.
+  if (!givenPlan && openingPhrase === false) plan = { ...plan, opening: false };
 
   if (givenPlan && plan.notices?.length) throw new Error(plan.notices.join(' '));
 
@@ -311,7 +315,9 @@ export async function retouchFacelessVideo({ spec, instruction, plan: editedPlan
   // Ma voix : le texte dit est fige, on remet la forme exacte des mots d origine (meme nombre de mots seulement).
   // Un logo demande par un marqueur [logo : Nom] et absent du dossier : on arrete AVANT toute depense (voix).
   if (editedPlan && retouched.notices?.length) throw new Error(retouched.notices.join(' '));
-  const plan = ownVoice ? restoreSpokenText(retouched, spec.plan) : retouched;
+  const spoken = ownVoice ? restoreSpokenText(retouched, spec.plan) : retouched;
+  // Retouche ecrite par Claude : l ouverture coupee le reste. Plan modifie a la main : il porte son propre choix.
+  const plan = editedPlan ? spoken : withOpeningChoice(spoken, spec.plan);
   const newVoice = spokenTextChanged(spec.plan, plan);
   if (newVoice && ownVoice) throw new Error(ownVoiceRefusal);
   // Images (et voix, si elle est reutilisee) verifiees avant de payer une nouvelle voix.
@@ -391,10 +397,10 @@ export function inBackground(prisma, contentId, previousStatus, task) {
 
 export const logStep = (contentId) => (step) => console.log(`[faceless] contentId=${contentId} etape=${step}`);
 
-function facelessVideoTask({ prisma, contentId, idea, sourceArticle = '', sourceText = '', direction = '', plan = null, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style, userId, illustrations = {}, maxNew = 0, freeScreens = false, freeModel, caption }) {
+function facelessVideoTask({ prisma, contentId, idea, sourceArticle = '', sourceText = '', direction = '', plan = null, persona, targetSeconds, captions, voiceId, voiceMode = 'synth', stability, style, userId, illustrations = {}, maxNew = 0, freeScreens = false, freeModel, openingPhrase = true, caption }) {
   return async () => {
     const generateNewIllustrations = maxNew > 0 && persona && userId ? makeIllustrationGenerator({ prisma, userId, persona, style }) : null;
-    const result = await produceFacelessVideo({ freeScreens, freeModel,
+    const result = await produceFacelessVideo({ freeScreens, freeModel, openingPhrase,
       idea, sourceText, direction, plan, persona, targetSeconds, captions, voiceId, voiceMode, stability, style, illustrations, maxNew, generateNewIllustrations, onStep: logStep(contentId),
     });
     const voiceUrl = await saveFacelessMedia(result.voice.audio, { folder: 'generated', extension: 'mp3', contentType: 'audio/mpeg' });

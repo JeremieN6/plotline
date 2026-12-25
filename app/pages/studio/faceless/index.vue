@@ -5,58 +5,46 @@
       <StudioFormatBar />
     </header>
 
-    <div class="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
+    <div class="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
       <UiCard>
         <template #title>Ta vidéo</template>
 
         <div class="space-y-5">
-          <UiField
-            label="Ton idée"
-            for-id="faceless-idea"
-            hint="Le sujet, l’angle, ce qu’il faut absolument dire. Claude écrit le script et le montage."
-          >
+          <UiField label="Ton idée" for-id="faceless-idea">
             <UiTextarea
               id="faceless-idea"
               v-model="idea"
-              :rows="5"
+              :rows="4"
               :maxlength="2000"
-              placeholder="Ex. : 3 business simples à lancer avec 0 € : affiliation, produit digital, communauté. Ton motivant, pour des filles de 18-30 ans."
+              placeholder="Le sujet, l’angle, ce qu’il faut absolument dire. Claude écrit le script et le montage."
             />
           </UiField>
 
-          <UiField
-            label="Texte source (optionnel)"
-            for-id="faceless-source"
-            :hint="voiceMode === 'own'
-              ? 'Colle ton article ou tes notes : la trame « Que dire ? » s’appuie dessus et n’invente rien. Ton idée ci-dessus devient une simple consigne (angle, ton).'
-              : 'Colle un article ou des notes : Claude en tire UNE idée forte et la met en scène, il ne résume pas. Ton idée ci-dessus devient une simple consigne (angle, ton).'"
-          >
-            <UiTextarea
-              id="faceless-source"
-              v-model="sourceText"
-              :rows="6"
-              :maxlength="SOURCE_MAX"
-              placeholder="Colle ici un article, des notes ou un brouillon (facultatif)…"
-            />
-            <p class="mt-1 text-xs" :class="sourceText.length > SOURCE_MAX * 0.9 ? 'text-ui-danger-ink' : 'text-ui-ink-muted'">
-              {{ sourceText.length.toLocaleString('fr-FR') }} / {{ SOURCE_MAX.toLocaleString('fr-FR') }} caractères
-            </p>
-          </UiField>
+          <UiDisclosure title="Partir d’un article ou de notes" :hint="sourceHint">
+            <div class="space-y-4 pt-2">
+              <UiField
+                label="Texte source"
+                for-id="faceless-source"
+                :hint="voiceMode === 'own' ? 'La trame « Que dire ? » s’appuie dessus et n’invente rien.' : 'Claude en tire une seule idée forte, il ne résume pas.'"
+              >
+                <UiTextarea id="faceless-source" v-model="sourceText" :rows="6" :maxlength="SOURCE_MAX" />
+              </UiField>
+              <UiField label="Article d’origine" for-id="faceless-article" hint="Un simple repère pour le retrouver plus tard.">
+                <UiInput id="faceless-article" v-model="sourceArticle" maxlength="200" placeholder="Titre ou adresse" />
+              </UiField>
+            </div>
+          </UiDisclosure>
 
-          <UiField label="Article d’origine (facultatif)" for-id="faceless-article" hint="Juste un repère pour retrouver l’article plus tard (visible dans le détail du contenu). Ne change rien à la vidéo.">
-            <UiInput id="faceless-article" v-model="sourceArticle" maxlength="200" placeholder="Titre ou adresse de l’article" />
-          </UiField>
-
-          <UiField label="Quelle voix ?">
-            <UiSegmented v-model="voiceMode" label="Quelle voix ?" :options="voiceModes" />
-          </UiField>
+          <div class="space-y-4">
+            <UiField label="Persona" for-id="faceless-profile">
+              <UiSelect id="faceless-profile" v-model="profileId" :options="profileOptions" />
+            </UiField>
+            <UiField label="Voix">
+              <UiSegmented v-model="voiceMode" label="Quelle voix ?" :options="voiceModes" />
+            </UiField>
+          </div>
 
           <div v-if="voiceMode === 'own'" class="space-y-4 rounded-ui-card border border-ui-line-soft bg-ui-subtle p-4">
-            <p class="text-sm leading-6 text-ui-ink-2">
-              Tu enregistres ta voix, le reste est fait pour toi : transcription, suppression des silences et des reprises, puis montage sur ton audio.
-              Tu peux dire les changements de montage à voix haute (« là, fond sombre »).
-            </p>
-
             <div>
               <UiButton variant="dark" size="sm" :loading="outlineLoading" :disabled="!idea.trim() && !sourceText.trim()" @click="makeOutline">
                 {{ outlineLoading ? 'Préparation de la trame…' : (outline ? 'Refaire la trame' : 'Que dire ? Générer la trame') }}
@@ -87,9 +75,11 @@
               <p class="text-xs text-ui-ink-muted">Ce n’est pas un texte à lire : reformule avec tes mots, ça sonnera plus vrai.</p>
             </div>
 
-            <ul class="list-disc space-y-1 pl-5 text-xs text-ui-ink-muted">
-              <li v-for="tip in ownVoiceTips" :key="tip">{{ tip }}</li>
-            </ul>
+            <UiDisclosure title="Conseils d’enregistrement">
+              <ul class="list-disc space-y-1 pl-5 pt-1 text-xs text-ui-ink-muted">
+                <li v-for="tip in ownVoiceTips" :key="tip">{{ tip }}</li>
+              </ul>
+            </UiDisclosure>
 
             <UiField
               label="Mon enregistrement"
@@ -107,109 +97,81 @@
             </UiField>
           </div>
 
-          <div v-if="voiceMode === 'clone'" class="space-y-4 rounded-ui-card border border-ui-line-soft bg-ui-subtle p-4">
-            <p class="text-sm leading-6 text-ui-ink-2">
-              Ta voix clonée lit le script, avec le ton que tu veux : Claude place des balises (« [excited] », « [sighs] »…) et tu peux les
-              changer à la main. Tu n’as plus rien à enregistrer. Tu diriges aussi le montage : avant (directives ci-dessous), pendant
-              (« Préparer le plan à relire ») ou après (retouches).
-            </p>
-            <div class="grid gap-4 sm:grid-cols-2">
-              <UiField v-if="cloneVoiceOptions.length > 1" label="Voix clonée" for-id="faceless-clone-voice">
-                <UiSelect id="faceless-clone-voice" v-model="cloneVoiceId" :options="cloneVoiceOptions" />
-              </UiField>
-              <UiField label="Expressivité" for-id="faceless-clone-stability" :hint="'Forte = ton très marqué mais moins stable.\nSobre = plus régulier, moins expressif.'">
-                <UiSelect id="faceless-clone-stability" v-model="voiceStability" :options="STABILITY_OPTIONS" />
-              </UiField>
-            </div>
-          </div>
-
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-              <UiField label="Persona (optionnel)" for-id="faceless-profile" hint="Donne son ton et son public au script, et range la vidéo chez elle.">
-                <UiSelect id="faceless-profile" v-model="profileId" :options="profileOptions" />
-              </UiField>
-              <p v-if="!profileId" class="mt-2 text-xs text-ui-ink-muted">
-                Sans persona : DA par défaut (papercraft pastel, sans avatar). Choisis une persona pour utiliser sa DA.
-              </p>
-              <div v-else-if="styleInfo" class="mt-2 rounded-ui-ctl border border-ui-line-soft bg-ui-subtle px-3 py-2 text-xs text-ui-ink-2">
-                <p>
-                  <span class="font-semibold text-ui-ink">DA : {{ selectedStyle.name }}</span>
-                  · avatar : {{ avatarSummary }}
-                </p>
-                <div v-if="daChoices.length > 1" class="mt-2">
-                  <UiField label="Direction artistique de cette vidéo" for-id="faceless-style-slot">
+          <div class="border-y border-ui-line-soft py-1">
+            <UiDisclosure v-model:open="settingsOpen" title="Réglages">
+              <div class="space-y-5 pb-2 pt-3">
+                <div v-if="profileId && styleInfo" class="space-y-2">
+                  <UiField v-if="daChoices.length > 1" label="Direction artistique de cette vidéo" for-id="faceless-style-slot">
                     <UiSelect id="faceless-style-slot" v-model="styleSlot" :options="daChoices" />
                   </UiField>
-                  <p class="mt-1 text-ui-ink-muted">Ce choix ne vaut que pour cette vidéo : la DA principale reste celle par défaut.</p>
+                  <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ui-ink-muted">
+                    <span>DA « {{ selectedStyle.name }} » · avatar : {{ avatarSummary }}</span>
+                    <NuxtLink :to="`/studio/faceless/style?profile=${profileId}`" class="font-semibold text-ui-accent hover:underline">
+                      {{ styleInfo.stored ? 'Gérer les DA →' : 'Créer sa DA →' }}
+                    </NuxtLink>
+                    <NuxtLink :to="`/library/personas/${profileId}`" class="font-semibold text-ui-accent hover:underline">Dossier →</NuxtLink>
+                  </p>
                 </div>
-                <p class="mt-2 text-ui-ink-muted">
-                  {{ daChoices.length > 1 ? 'Pour changer la liste des DA de ce profil (principale + options),' : 'Ce profil n’a qu’une DA. Tu peux en ajouter jusqu’à deux autres :' }}
-                </p>
-                <p class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-                  <NuxtLink :to="`/studio/faceless/style?profile=${profileId}`" class="font-semibold text-ui-accent hover:underline">
-                    {{ styleInfo.stored ? 'Gérer les DA du profil →' : 'Créer sa DA →' }}
-                  </NuxtLink>
-                  <NuxtLink :to="`/library/personas/${profileId}`" class="font-semibold text-ui-accent hover:underline">
-                    Dossier de la persona →
-                  </NuxtLink>
-                </p>
+                <p v-else-if="!profileId" class="text-xs text-ui-ink-muted">Sans persona : DA par défaut, sans avatar.</p>
+
+                <div v-if="voiceMode !== 'own'" class="grid gap-4 sm:grid-cols-2">
+                  <UiField v-if="voiceMode === 'synth'" label="Voix de synthèse" for-id="faceless-voice">
+                    <UiSelect id="faceless-voice" v-model="voiceId" :options="voiceOptions" />
+                  </UiField>
+                  <template v-else>
+                    <UiField v-if="cloneVoiceOptions.length > 1" label="Voix clonée" for-id="faceless-clone-voice">
+                      <UiSelect id="faceless-clone-voice" v-model="cloneVoiceId" :options="cloneVoiceOptions" />
+                    </UiField>
+                    <UiField label="Expressivité" for-id="faceless-clone-stability" hint="Forte : ton marqué, moins stable.">
+                      <UiSelect id="faceless-clone-stability" v-model="voiceStability" :options="STABILITY_OPTIONS" />
+                    </UiField>
+                  </template>
+                  <UiField label="Durée visée" for-id="faceless-duration">
+                    <UiSelect id="faceless-duration" :model-value="durationSeconds" :options="durationOptions" @update:model-value="durationSeconds = Number($event)" />
+                  </UiField>
+                </div>
+
+                <div class="flex flex-col items-start">
+                  <UiSwitch v-model="captions" label="Sous-titres" />
+                  <UiSwitch v-if="hasOpeningDa" v-model="openingPhrase" label="Ouverture en grande phrase" />
+                  <p v-if="hasOpeningDa && !openingPhrase" class="ml-14 text-xs text-ui-ink-muted">La première scène s’affiche et s’anime tout de suite, sans écran titre.</p>
+                  <template v-if="voiceMode !== 'own' && !plan">
+                    <UiSwitch v-model="freeScreens" label="Écrans composés par Claude" />
+                    <div v-if="freeScreens" class="ml-14 space-y-2">
+                      <UiSegmented v-model="freeModel" :options="FREE_MODEL_OPTIONS" label="Modèle qui dessine les écrans" class="max-w-52" />
+                      <p class="text-xs text-ui-ink-muted" aria-live="polite">{{ freeModelHint }}</p>
+                    </div>
+                  </template>
+                </div>
+
+                <UiField
+                  v-if="profileId && !freeScreens"
+                  label="Nouvelles illustrations"
+                  for-id="faceless-new-images"
+                  :hint="`${styleInfo?.illustrationCount || 0} image(s) dans le dossier, utilisées gratuitement.`"
+                >
+                  <UiSelect
+                    id="faceless-new-images"
+                    :model-value="newIllustrations"
+                    :options="newImageOptions"
+                    @update:model-value="newIllustrations = Number($event)"
+                  />
+                </UiField>
+
+                <UiField
+                  v-if="voiceMode !== 'own'"
+                  label="Directives de montage et de ton"
+                  for-id="faceless-direction"
+                  hint="Ex. : « accroche agressive », « fond sombre sur le chiffre ». Note jamais affichée : [montage : …]."
+                >
+                  <UiTextarea id="faceless-direction" v-model="direction" :rows="4" :maxlength="6000" />
+                </UiField>
               </div>
-            </div>
-
-            <UiField v-if="voiceMode === 'synth'" label="Voix" for-id="faceless-voice" hint="Voix ElevenLabs qui parlent français.">
-              <UiSelect id="faceless-voice" v-model="voiceId" :options="voiceOptions" />
-            </UiField>
-
-            <UiField v-if="voiceMode !== 'own'" label="Durée visée" for-id="faceless-duration">
-              <UiSelect id="faceless-duration" :model-value="durationSeconds" :options="durationOptions" @update:model-value="durationSeconds = Number($event)" />
-            </UiField>
-
-            <label class="flex items-start gap-3 self-end rounded-ui-ctl border border-ui-line bg-ui-surface p-3 text-sm">
-              <input v-model="captions" type="checkbox" class="mt-0.5 h-4 w-4 accent-ui-accent">
-              <span>
-                <span class="font-semibold text-ui-ink">Sous-titres</span>
-                <span class="block text-xs text-ui-ink-muted">Seulement quand l’écran ne montre pas déjà les mots dits.</span>
-              </span>
-            </label>
+            </UiDisclosure>
+            <p v-if="!settingsOpen" class="pb-2 pl-6 text-xs text-ui-ink-muted">{{ settingsSummary }}</p>
           </div>
 
-          <UiField
-            v-if="voiceMode !== 'own'"
-            label="Directives de montage et de ton (optionnel)"
-            for-id="faceless-direction"
-            hint="Tu as le dernier mot. Ex. : « accroche agressive, prends position », « fond sombre sur le chiffre », « avatar étonné à la conclusion », « jamais de ton mou »."
-          >
-            <UiTextarea id="faceless-direction" v-model="direction" :rows="5" :maxlength="6000" placeholder="Ce que Claude doit respecter, avant même d’écrire le plan. Tu peux aussi écrire des notes de montage jamais affichées dans ton texte : [montage : fond sombre ici]." />
-          </UiField>
-
-          <div v-if="voiceMode !== 'own' && !plan" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
-            <UiSwitch v-model="freeScreens" label="Écrans composés par Claude" />
-            <p class="ml-14 text-xs leading-5 text-ui-ink-muted">
-              Claude dessine chaque écran et choisit l’avatar selon la phrase. Compte plusieurs minutes.
-            </p>
-            <div v-if="freeScreens" class="ml-14 mt-3">
-              <UiSegmented v-model="freeModel" :options="FREE_MODEL_OPTIONS" label="Modèle qui dessine les écrans" class="max-w-52 border border-ui-line" />
-              <p class="mt-2 text-xs text-ui-ink-muted" aria-live="polite">{{ freeModelHint }}</p>
-            </div>
-          </div>
-
-          <div v-if="profileId && !freeScreens" class="rounded-ui-ctl border border-ui-line bg-ui-subtle p-3">
-            <UiField
-              label="Illustrations"
-              for-id="faceless-new-images"
-              :hint="`Le dossier de la persona contient ${styleInfo?.illustrationCount || 0} illustration(s) : Claude les utilise quand elles servent le propos (gratuit).`"
-            >
-              <UiSelect
-                id="faceless-new-images"
-                :model-value="newIllustrations"
-                :options="newImageOptions"
-                @update:model-value="newIllustrations = Number($event)"
-              />
-            </UiField>
-            <p v-if="newIllustrations > 0" class="mt-2 text-xs text-ui-accent-ink">Les nouvelles images sont rangées dans le dossier et réutilisables ensuite.</p>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-3 border-t border-ui-line-soft pt-4">
+          <div class="flex flex-wrap items-center gap-3">
             <template v-if="voiceMode === 'own'">
               <UiButton variant="primary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
                 {{ polling ? 'Montage en cours…' : 'Monter avec ma voix' }}
@@ -220,10 +182,7 @@
                 {{ planLoading ? (freeScreens ? 'Claude compose les écrans…' : 'Claude écrit le plan…') : 'Préparer le plan à relire' }}
               </UiButton>
               <UiButton variant="secondary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
-                {{ polling ? 'Montage en cours…' : 'Générer la vidéo directement' }}
-              </UiButton>
-              <UiButton v-if="!plan" variant="ghost" :disabled="polling || planLoading" @click="startBlankPlan()">
-                Écrire le plan moi-même
+                {{ polling ? 'Montage en cours…' : 'Générer directement' }}
               </UiButton>
               <UiMenu
                 :items="otherActions"
@@ -239,11 +198,10 @@
               </UiMenu>
             </template>
             <p v-if="!canGenerate && !polling && !planLoading" class="basis-full text-xs text-ui-ink-muted">
-              {{ voiceMode === 'own' ? 'Choisis d’abord ton enregistrement pour activer le montage.' : 'Écris d’abord ton idée (ou colle un texte source) pour activer ces boutons.' }}
+              {{ voiceMode === 'own' ? 'Choisis d’abord ton enregistrement.' : 'Écris d’abord ton idée ou colle un texte source.' }}
             </p>
-            <p class="text-xs text-ui-ink-muted">
-              {{ voiceMode === 'own' ? 'Environ 2 à 4 minutes (transcription, nettoyage, montage).' : (freeScreens ? 'Plusieurs minutes avec les écrans composés.' : 'Environ 1 à 3 minutes.') }}
-              Tu peux quitter la page : la vidéo arrive dans Mes créations.
+            <p v-else class="basis-full text-xs text-ui-ink-muted">
+              {{ voiceMode === 'own' ? 'Environ 2 à 4 minutes.' : (freeScreens ? 'Plusieurs minutes.' : 'Environ 1 à 3 minutes.') }} La vidéo arrive dans Mes créations.
             </p>
           </div>
 
@@ -309,8 +267,9 @@
               </div>
             </UiDisclosure>
 
-            <div v-if="info.plan" class="space-y-3">
-              <UiButton v-if="!editPlan" variant="secondary" :disabled="!info.canRetouchNow" @click="openPlanEdit">Modifier le plan directement</UiButton>
+            <UiDisclosure v-if="info.plan" title="Modifier le plan directement">
+            <div class="space-y-3 pt-2">
+              <UiButton v-if="!editPlan" variant="secondary" :disabled="!info.canRetouchNow" @click="openPlanEdit">Ouvrir les scènes</UiButton>
               <p v-if="!editPlan" class="text-xs text-ui-ink-muted">
                 Retrouve les scènes exactes de cette version et change seulement ce que tu veux (un mot, un titre…), sans repasser par Claude.
               </p>
@@ -333,10 +292,11 @@
                 @discard="editPlan = null"
               />
             </div>
+            </UiDisclosure>
 
+            <UiDisclosure v-if="info.daChoices?.length" title="Changer de DA">
             <UiField
-              v-if="info.daChoices?.length"
-              label="Changer de DA"
+              label="Nouvelle DA"
               for-id="faceless-restyle"
               :hint="`DA actuelle : ${info.daName || 'inconnue'}. Même script et même voix : aucun crédit ElevenLabs ni Claude. Chaque DA dessine les scènes à sa façon : relis la nouvelle version avant de publier.`"
             >
@@ -351,13 +311,22 @@
                 <p class="mt-1.5 text-xs text-ui-ink-muted">« Comme la DA » reprend l’écran de la DA choisie. Un écran ajouté ici entoure toutes les scènes.</p>
               </div>
             </UiField>
+            </UiDisclosure>
 
             <UiField
               label="Retoucher"
               for-id="faceless-retouch"
               hint="Dis ce qui ne va pas, comme à un monteur. Si le texte dit ne change pas, la même voix est réutilisée."
             >
-              <div class="mb-2 flex flex-wrap gap-2">
+              <UiTextarea
+                id="faceless-retouch"
+                v-model="instruction"
+                :rows="3"
+                :maxlength="1000"
+                placeholder="Ex. : l’intro a trop de texte, coupe-la en deux écrans. Garde l’avatar qui sourit pendant toute la phrase sur la communauté."
+              />
+              <UiDisclosure title="Exemples de retouches">
+              <div class="flex pt-1 flex-wrap gap-2">
                 <button
                   v-for="suggestion in RETOUCH_SUGGESTIONS"
                   :key="suggestion"
@@ -368,18 +337,9 @@
                   {{ suggestion }}
                 </button>
               </div>
-              <UiTextarea
-                id="faceless-retouch"
-                v-model="instruction"
-                :rows="3"
-                :maxlength="1000"
-                placeholder="Ex. : l’intro a trop de texte, coupe-la en deux écrans. Garde l’avatar qui sourit pendant toute la phrase sur la communauté."
-              />
+              </UiDisclosure>
             </UiField>
-            <label v-if="info.personaId" class="flex items-start gap-2 text-xs text-ui-ink-2">
-              <input v-model="rememberRule" type="checkbox" class="mt-0.5 h-4 w-4 accent-ui-accent">
-              <span>Retenir pour les prochaines vidéos de cette persona (ajoute la consigne aux règles de sa DA)</span>
-            </label>
+            <UiSwitch v-if="info.personaId" v-model="rememberRule" label="Retenir pour les prochaines vidéos" />
             <p v-if="info.personaId && rememberRule" class="text-xs" :class="instruction.length > REMEMBER_MAX ? 'text-ui-danger-ink' : 'text-ui-ink-muted'">
               À cocher seulement pour une règle générale et courte ({{ REMEMBER_MAX }} caractères max, ex. « Mets toujours… »), pas pour des corrections propres à cette vidéo : la consigne est copiée telle quelle dans la DA et appliquée à TOUTES les prochaines vidéos.
               <template v-if="instruction.length > REMEMBER_MAX"> Ta consigne fait {{ instruction.length }} caractères : décoche la case.</template>
@@ -467,6 +427,16 @@ const newIllustrations = ref(0)
 const voiceId = ref('')
 const durationSeconds = ref(30)
 const captions = ref(true)
+// « Ouverture en grande phrase » : une fois le plan ecrit, le choix vit dans le plan (il suit la video).
+const openingDraft = ref(true)
+const settingsOpen = ref(false)
+const openingPhrase = computed({
+  get: () => (plan.value ? plan.value.opening !== false : openingDraft.value),
+  set: (value) => {
+    openingDraft.value = value
+    if (plan.value) plan.value = { ...plan.value, opening: value }
+  },
+})
 const styleInfo = ref(null)
 const styleSlot = ref(0)
 const rememberRule = ref(false)
@@ -493,9 +463,9 @@ const voices = computed(() => options.value?.voices || [])
 const cloneVoiceOptions = computed(() => (options.value?.cloneVoices || []).map((voice) => ({ value: voice.id, label: voice.name })))
 // « Ma voix clonee » n existe que si le compte ElevenLabs en a une ET que l utilisateur en est le proprietaire (le serveur ne l envoie qu a lui).
 const voiceModes = computed(() => [
-  { value: 'synth', label: 'Voix de synthèse' },
-  ...(cloneVoiceOptions.value.length ? [{ value: 'clone', label: 'Voix clonée' }] : []),
-  { value: 'own', label: 'Ma propre voix' },
+  { value: 'synth', label: 'Synthèse' },
+  ...(cloneVoiceOptions.value.length ? [{ value: 'clone', label: 'Clonée' }] : []),
+  { value: 'own', label: 'La mienne' },
 ])
 const durations = computed(() => options.value?.durations || [20, 30, 45, 60])
 const imageCost = computed(() => options.value?.imageCostUsd || 0.134)
@@ -589,6 +559,19 @@ function onIllustrationImported(entry) {
 watch(profileId, (id) => { loadStyleInfo(id) })
 // Persona deja choisie par l adresse (?profile=) : sa DA s applique des l ouverture.
 onMounted(() => { if (profileId.value) loadStyleInfo(profileId.value) })
+
+const hasOpeningDa = computed(() => OPENING_TEMPLATES.includes(selectedStyle.value?.template))
+const sourceHint = computed(() => (sourceText.value.trim() ? `${sourceText.value.length.toLocaleString('fr-FR')} caractères` : 'facultatif'))
+// Ce qui est replie reste lisible d un coup d oeil.
+const settingsSummary = computed(() => [
+  selectedStyle.value ? `DA ${selectedStyle.value.name}` : 'DA par défaut',
+  voiceMode.value === 'own' ? '' : `${durationSeconds.value} s`,
+  captions.value ? 'sous-titres' : 'sans sous-titres',
+  hasOpeningDa.value && !openingPhrase.value ? 'sans ouverture' : '',
+  freeScreens.value && voiceMode.value !== 'own' ? 'écrans composés' : '',
+  newIllustrations.value > 0 && !freeScreens.value ? `${newIllustrations.value} image(s) payante(s) au plus` : '',
+  direction.value.trim() && voiceMode.value !== 'own' ? 'avec directives' : '',
+].filter(Boolean).join(' · '))
 
 const canGenerate = computed(() => !polling.value && (voiceMode.value === 'own'
   ? Boolean(audioFile.value)
@@ -695,6 +678,7 @@ function commonBody() {
     illustrations: { maxNew: profileId.value && !freeScreens.value ? newIllustrations.value : 0 },
     freeScreens: freeScreens.value && voiceMode.value !== 'own' ? true : undefined,
     freeModel: freeModel.value,
+    openingPhrase: openingPhrase.value ? undefined : false,
   }
 }
 
@@ -721,6 +705,7 @@ async function awaitPlan(result) {
 
 const adviceOpen = ref(false)
 const otherActions = computed(() => [
+  { key: 'blank', label: 'Écrire le plan moi-même', disabled: Boolean(plan.value) || polling.value || planLoading.value },
   { key: 'tier', label: 'Trame « classement »', hint: 'tier list', disabled: Boolean(plan.value) || polling.value || planLoading.value },
   { separator: true, key: 'sep' },
   { key: 'advice', label: 'Avis de Claude', hint: 'panneau' },
@@ -855,6 +840,7 @@ async function generate() {
       if (profileId.value) form.append('profileId', profileId.value)
       if (profileId.value && Number(styleSlot.value) > 0) form.append('styleSlot', String(styleSlot.value))
       form.append('captions', String(captions.value))
+      if (!openingPhrase.value) form.append('openingPhrase', 'false')
       if (profileId.value && newIllustrations.value > 0) {
         form.append('maxNewImages', String(newIllustrations.value))
         form.append('confirmCost', 'true')

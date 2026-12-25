@@ -517,6 +517,8 @@ export function sanitizeFacelessPlan(raw, { captions = true, packIds = [], illus
       .filter((tag) => tag.length > 1),
     theme: 'papercraft-pastel',
     scenes,
+    // « Ouverture en grande phrase » coupee par le createur ; absent = active (le reglage suit la video).
+    ...(raw?.opening === false ? { opening: false } : {}),
     // Avertissements a montrer au createur (ex. un logo demande qui n est pas dans le dossier) ; absent s il n y en a pas.
     ...(notices.length ? { notices: [...new Set(notices)] } : {}),
   };

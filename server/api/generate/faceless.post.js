@@ -157,5 +157,6 @@ export default defineEventHandler(async (event) => {
     // Ecrans composes par Claude (seulement sans plan deja ecrit).
     freeScreens: body?.freeScreens === true,
     freeModel: body?.freeModel,
+    openingPhrase: body?.openingPhrase !== false,
   });
 });
