@@ -12,7 +12,7 @@ export const FREE_SAFE = { left: 60, top: 320, right: 1020, bottom: 1480 };
 const TAGS = new Set(['div', 'span', 'p', 'b', 'i', 'em', 'strong', 'small', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 's', 'u', 'sub', 'sup',
   'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask']);
 const DROP_WITH_CONTENT = /<(script|style|iframe|object|embed|foreignobject|template|noscript|textarea|title)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
-const ATTRS = new Set(['class', 'id', 'style', 'data-deco', 'data-at', 'viewbox', 'xmlns', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points',
+const ATTRS = new Set(['class', 'id', 'style', 'data-deco', 'data-at', 'data-son', 'viewbox', 'xmlns', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points',
   'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'opacity',
   'transform', 'text-anchor', 'dominant-baseline', 'font-size', 'font-weight', 'font-family', 'letter-spacing', 'offset', 'stop-color', 'stop-opacity', 'gradientunits', 'clip-path', 'mask', 'preserveaspectratio', 'dx', 'dy', 'pathlength']);
 // Classes du moteur de rendu : reprises par Claude, elles seraient animees ou habillees par le moteur.
@@ -72,6 +72,22 @@ export function sanitizeFreeCss(input) {
 /** Pur : mots declencheurs poses par Claude sur ses elements (`data-at="mot dit"`), sans doublon. */
 export function freeCueWords(html) {
   return [...new Set([...String(html || '').matchAll(/\sdata-at="([^"]*)"/g)].map((match) => match[1]))];
+}
+
+/** Natures de son que Claude peut poser sur un element (`data-son`), et le role correspondant dans les palettes. */
+export const FREE_SOUNDS = {
+  erreur: 'error', 'bonne-nouvelle': 'good', argent: 'money', idee: 'idea', urgence: 'urgency', ecriture: 'write', revelation: 'reveal',
+};
+
+/** Pur : { mot declencheur: role de son } pour les elements marques `data-at` ET `data-son`. */
+export function freeCueSounds(html) {
+  const out = {};
+  for (const [tag] of String(html || '').matchAll(/<[a-z][^>]*>/gi)) {
+    const word = /\sdata-at="([^"]*)"/.exec(tag)?.[1];
+    const role = FREE_SOUNDS[/\sdata-son="([^"]*)"/.exec(tag)?.[1]];
+    if (word && role && !out[word]) out[word] = role;
+  }
+  return out;
 }
 
 /** Pur : champs propres a une scene libre, ou null si elle n a rien a montrer. */

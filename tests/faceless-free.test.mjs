@@ -1,5 +1,6 @@
 import { engineSfx } from '../server/utils/facelessSfxEvents.js';
 import { finalizeSfx } from '../server/utils/facelessSfxPlan.js';
+import { freeCueSounds } from '../server/utils/facelessFree.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -124,7 +125,17 @@ test('ecran compose : un son au changement d ecran et a chaque apparition calee,
     { layout: 'free', start: 10, end: 14, cues: [] },
   ];
   const events = engineSfx(scenes, { template: 'dashboard' }, 'tech');
-  assert.deepEqual(events.map((e) => e.start), [4.05, 6.5, 10.05]);
+  assert.deepEqual(events.map((e) => e.start), [4.05, 6.5]);
   const kept = finalizeSfx(events, scenes, { paletteKey: 'tech' });
-  assert.deepEqual(kept.map((e) => [e.name, e.gain]), [['transitions/whoosh-short', 0.35], ['tech/terminal-blip', 0.5], ['transitions/whoosh-short', 0.35]]);
+  assert.deepEqual(kept.map((e) => [e.name, e.gain]), [['transitions/whoosh-short', 0.35], ['tech/terminal-blip', 0.5]]);
+});
+
+test('ecran compose : le son suit le sens du mot, les sons neutres alternent', () => {
+  assert.deepEqual(freeCueSounds('<div data-at="bug" data-son="erreur">x</div><p data-son="argent" data-at="euros">y</p><i data-at="rien" data-son="boum">z</i>'), { bug: 'error', euros: 'money' });
+  const at = (s, sound) => ({ word: 'm', at: s, ...(sound ? { sound } : {}) });
+  const scenes = [{ layout: 'free', start: 0, end: 30, cues: [at(2), at(4), at(6), at(8, 'error'), at(10, 'error')] }];
+  const events = engineSfx([{ layout: 'title', start: 0, end: 0 }, ...scenes], { template: 'dashboard' }, 'tech').filter((e) => e.role !== 'chapter');
+  const names = finalizeSfx(events.map((e) => ({ ...e, scene: 0 })), scenes, { paletteKey: 'tech' }).map((e) => e.name);
+  assert.deepEqual(names.slice(0, 4), ['tech/terminal-blip', 'ui/pop', 'girly/mouse-click-soft', 'tech/error-buzz']);
+  assert.notEqual(names[4], 'tech/error-buzz');
 });

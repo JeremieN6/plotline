@@ -8,7 +8,7 @@
  * bruitage) peuvent etre donnes en secondes ou par un MOT de la phrase.
  */
 
-import { FREE_LAYOUT, freeCueWords } from './facelessFree.js';
+import { FREE_LAYOUT, freeCueSounds, freeCueWords } from './facelessFree.js';
 import { stripAudioTags } from './audioTags.js';
 import { flattenTiers, rebuildTiers } from './facelessTierList.js';
 
@@ -227,6 +227,12 @@ export function resolveTierCues(tiers, words = []) {
   return rebuildTiers(tiers, flat.map((entry, k) => ({ ...entry, item: { ...entry.item, at: resolved[k] } })));
 }
 
+// Elements cales d un ecran compose : instant du mot, et nature du son quand Claude en a pose une.
+function freeCues(html, words) {
+  const sounds = freeCueSounds(html);
+  return freeCueWords(html).map((word) => ({ word, at: resolveCue(word, words), ...(sounds[word] ? { sound: sounds[word] } : {}) }));
+}
+
 // Coeur commun : `segments[i]` = { voiceStart, voiceEnd, words (temps absolus) }.
 function placeScenes(spec, segments, voice, opts) {
   const scenes = spec.scenes;
@@ -246,7 +252,7 @@ function placeScenes(spec, segments, voice, opts) {
       beats: resolveList(scene.avatar?.beats, words),
       sfx: resolveList(scene.sfx, words),
       // Ecran compose : chaque element marque `data-at` apparait quand son mot est dit.
-      ...(scene.layout === FREE_LAYOUT ? { cues: freeCueWords(scene.html).map((word) => ({ word, at: resolveCue(word, words) })) } : {}),
+      ...(scene.layout === FREE_LAYOUT ? { cues: freeCues(scene.html, words) } : {}),
     };
   });
 

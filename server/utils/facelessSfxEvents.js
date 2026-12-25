@@ -15,6 +15,15 @@ import { FACELESS_SFX_PALETTES } from '../data/facelessSfxPalettes.js';
 import { flattenTiers, tierLandingAt } from './facelessTierList.js';
 import { FREE_LAYOUT } from './facelessFree.js';
 
+// Roles joues tour a tour par un element d ecran compose qui n a pas de sens particulier.
+const NEUTRAL_ROLES = ['item', 'appear', 'click', 'surprise', 'place', 'write'];
+
+/** Pur : les sons neutres d une palette (trois au plus, tous differents). */
+export function neutralSounds(paletteKey = 'full') {
+  const byRole = FACELESS_SFX_PALETTES[paletteKey]?.byRole || FULL_BY_ROLE;
+  return [...new Set(NEUTRAL_ROLES.map((role) => byRole[role]).filter(Boolean))].slice(0, 3);
+}
+
 // Son de chaque role pour la palette "full" (DA personnalisee ou papercraft : les sons d origine).
 const FULL_BY_ROLE = {
   appear: 'paper/paper-cutout-place', place: 'paper/paper-cutout-place', item: 'paper/sticker-peel', chapter: 'paper/paper-flip', strong: 'paper/stamp-thump',
@@ -36,9 +45,9 @@ export function sceneSoundEvents(scene, { template = 'classic' } = {}) {
   switch (scene?.layout) {
     case FREE_LAYOUT:
       // Ecran compose : un souffle discret au changement d ecran, puis un son quand un element cale sur un mot
-      // apparait (`cues`, voir facelessTimeline.js). Le meme son peut revenir d un ecran a l autre (`repeat`).
+      // apparait (`cues`, voir facelessTimeline.js) : celui du sens du mot (`sound`), sinon un son neutre qui alterne.
       add('chapter', 0.05, 0.7, '', { gain: 0.35, repeat: true });
-      for (const cue of scene.cues || []) if (cue.at > 0) add('item', cue.at, 1, '', { repeat: true });
+      for (const cue of scene.cues || []) if (cue.at > 0) add(cue.sound || 'item', cue.at, cue.sound ? 1.2 : 1, '', { free: true });
       break;
     case 'list':
       for (const item of scene.items || []) {
@@ -113,17 +122,23 @@ export function sceneSoundEvents(scene, { template = 'classic' } = {}) {
 export function engineSfx(scenes, style, paletteKey = 'full', { opening = true } = {}) {
   const palette = FACELESS_SFX_PALETTES[paletteKey];
   const out = [];
+  const neutrals = neutralSounds(paletteKey);
   (scenes || []).forEach((scene, index) => {
     // Ouverture de l Editeur : la phrase est deja affichee, aucun code ne se tape, donc pas de bruit de frappe.
     const noTyping = opening && index === 0 && style?.template === 'editeur' && canOpen(scene, { drawsCompare: false });
     for (const event of sceneSoundEvents(scene, { template: style?.template })) {
       if (noTyping && event.role === 'write') continue;
       // Premiere scene composee : tout est en place des la premiere image, aucun son d apparition.
-      if (index === 0 && scene.layout === FREE_LAYOUT) continue;
+      if (opening && index === 0 && scene.layout === FREE_LAYOUT) continue;
+      // Le souffle de changement d ecran compose : un ecran sur deux seulement.
+      if (scene.layout === FREE_LAYOUT && event.role === 'chapter' && index % 2 === 0) continue;
       // Un son CHOISI par le createur (defile d images) passe tel quel, meme hors de la palette de la DA.
-      const name = event.name || (palette ? palette.byRole[event.role] : FULL_BY_ROLE[event.role]);
+      const own = event.name || (palette ? palette.byRole[event.role] : FULL_BY_ROLE[event.role]);
+      // Element compose : le son du sens d abord, puis les neutres si la palette n en a pas ou s il vient de jouer.
+      const variants = event.free ? [...new Set([...(event.role === 'item' ? [] : [own]), ...neutrals])].filter(Boolean) : null;
+      const name = variants ? variants[0] : own;
       if (!name) continue;
-      out.push({ name, start: Number((scene.start + event.at).toFixed(3)), gain: event.gain ?? 0.5, scene: index, cued: true, engine: true, role: event.role, weight: event.weight, custom: Boolean(event.name), ...(event.repeat ? { repeat: true } : {}) });
+      out.push({ name, start: Number((scene.start + event.at).toFixed(3)), gain: event.gain ?? 0.5, scene: index, cued: true, engine: true, role: event.role, weight: event.weight, custom: Boolean(event.name), ...(event.repeat ? { repeat: true } : {}), ...(variants ? { variants, neutral: event.role === 'item' } : {}) });
     }
   });
   return out;
