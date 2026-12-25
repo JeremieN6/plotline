@@ -353,18 +353,18 @@
         </template>
 
         <div v-if="mode !== 'edit'" class="space-y-3 border-t border-ui-line-soft pt-3">
-          <UiButton variant="secondary" size="sm" :loading="previews[index]?.loading" @click="showPreview(index)">
-            {{ previews[index]?.loading ? 'Aperçu en cours…' : 'Aperçu de cette scène' }}
+          <UiButton variant="secondary" size="sm" :loading="preview?.loading" @click="showPreview(scene)">
+            {{ preview?.loading ? 'Aperçu en cours…' : 'Aperçu de cette scène' }}
           </UiButton>
-          <div v-if="previews[index]?.image || previews[index]?.error" class="flex flex-wrap items-start gap-3 rounded-ui-ctl border border-ui-line-soft bg-ui-subtle p-3">
-            <img v-if="previews[index].image" :src="previews[index].image" class="w-56 max-w-full shrink-0 rounded-ui-tag border border-ui-line" alt="Aperçu de la scène">
+          <div v-if="preview?.image || preview?.error" class="flex flex-wrap items-start gap-3 rounded-ui-ctl border border-ui-line-soft bg-ui-subtle p-3">
+            <img v-if="preview.image" :src="preview.image" class="w-56 max-w-full shrink-0 rounded-ui-tag border border-ui-line" alt="Aperçu de la scène">
             <div class="min-w-0 flex-1 basis-48 space-y-1">
-              <p v-if="previews[index].image" class="text-xs leading-5 text-ui-ink-muted">Image fixe. Relance l’aperçu après une modification.</p>
-              <p v-else class="text-xs leading-5 text-ui-danger-ink">{{ previews[index].error }}</p>
-              <p v-if="previews[index].missing?.length" role="alert" class="text-xs font-semibold leading-5 text-ui-danger-ink">
-                Illisible, donc absent de l’aperçu : {{ previews[index].missing.join(', ') }}. La vidéo sera refusée tant que le plan s’en sert : réimporte ou retire les images ; pour une pose, choisis « Aucun avatar » sur la DA ou régénère-la (payant).
+              <p v-if="preview.image" class="text-xs leading-5 text-ui-ink-muted">Image fixe. Relance l’aperçu après une modification.</p>
+              <p v-else class="text-xs leading-5 text-ui-danger-ink">{{ preview.error }}</p>
+              <p v-if="preview.missing?.length" role="alert" class="text-xs font-semibold leading-5 text-ui-danger-ink">
+                Illisible, donc absent de l’aperçu : {{ preview.missing.join(', ') }}. La vidéo sera refusée tant que le plan s’en sert : réimporte ou retire les images ; pour une pose, choisis « Aucun avatar » sur la DA ou régénère-la (payant).
               </p>
-              <button type="button" class="min-h-11 text-xs font-semibold text-ui-ink-2 hover:underline" @click="closePreview(index)">Fermer l’aperçu</button>
+              <button type="button" class="min-h-11 text-xs font-semibold text-ui-ink-2 hover:underline" @click="closePreview(scene)">Fermer l’aperçu</button>
             </div>
           </div>
         </div>
@@ -638,26 +638,30 @@ function moveTierRow(scene, index, delta) {
   ;[scene.tiers[index], scene.tiers[target]] = [scene.tiers[target], scene.tiers[index]]
 }
 
-// Apercu d une scene : une image fixe rendue par le serveur (gratuit : ni Claude, ni voix). Par numero de scene.
+// Apercu d une scene : une image fixe rendue par le serveur (gratuit : ni Claude, ni voix). Rattache a la scene elle-meme (pas a son numero) :
+// apres un deplacement ou une revision par Claude, il ne s affiche jamais sous une autre scene.
 const previews = ref({})
-async function showPreview(index) {
-  const scene = plan.value.scenes[index]
-  if (!scene) return
-  previews.value = { ...previews.value, [index]: { loading: true } }
+const preview = computed(() => (scene.value ? previews.value[sceneKey(scene.value)] : undefined))
+async function showPreview(target) {
+  const key = sceneKey(target)
+  const opening = plan.value.scenes.indexOf(target) === 0
+  previews.value = { ...previews.value, [key]: { loading: true } }
   try {
     const result = await $fetch('/api/faceless/scene-preview', {
       method: 'POST',
-      body: { scene: JSON.parse(JSON.stringify(scene)), opening: index === 0, noOpening: plan.value.opening === false || undefined, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
+      body: { scene: JSON.parse(JSON.stringify(target)), opening, noOpening: plan.value.opening === false || undefined, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
     })
-    previews.value = { ...previews.value, [index]: { image: result.image, missing: result.missing } }
+    previews.value = { ...previews.value, [key]: { image: result.image, missing: result.missing } }
   } catch (error) {
-    previews.value = { ...previews.value, [index]: { error: error?.data?.statusMessage || error?.statusMessage || 'Aperçu impossible.' } }
+    previews.value = { ...previews.value, [key]: { error: error?.data?.statusMessage || error?.statusMessage || 'Aperçu impossible.' } }
   }
 }
-function closePreview(index) {
-  const { [index]: removed, ...rest } = previews.value
+function closePreview(target) {
+  const { [sceneKey(target)]: removed, ...rest } = previews.value
   previews.value = rest
 }
+
+watch(() => plan.value.scenes[0], () => { previews.value = {} })
 
 function move(position, delta) {
   const scenes = plan.value.scenes
@@ -666,11 +670,9 @@ function move(position, delta) {
   const current = scene.value
   ;[scenes[position], scenes[target]] = [scenes[target], scenes[position]]
   selected.value = scenes.indexOf(current)
-  previews.value = {}
 }
 function addAfter(position) {
   plan.value.scenes.splice(position + 1, 0, blankScene())
-  previews.value = {}
   select(position + 1)
 }
 // Suppression annulable : le texte ecrit a la main ne se perd pas sur un clic.
@@ -681,7 +683,6 @@ function remove(position) {
   const [removed] = owner.scenes.splice(position, 1)
   const kept = owner.scenes.indexOf(current)
   selected.value = kept >= 0 ? kept : Math.min(position, owner.scenes.length - 1)
-  previews.value = {}
   pushToast({
     title: 'Scène supprimée',
     message: `La scène ${position + 1} a été retirée du plan.`,
@@ -692,8 +693,7 @@ function remove(position) {
       if (toRaw(plan.value) !== toRaw(owner) || owner.scenes.length >= MAX_PLAN_SCENES) return
       owner.scenes.splice(Math.min(position, owner.scenes.length), 0, removed)
       selected.value = Math.min(position, owner.scenes.length - 1)
-      previews.value = {}
-    },
+        },
   })
 }
 
