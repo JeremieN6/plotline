@@ -1,44 +1,30 @@
 <template>
-  <section class="space-y-4 rounded-ui-card border border-ui-line bg-ui-surface p-4 font-ui" aria-label="Plan à valider">
-    <header>
-      <p class="text-xs font-semibold text-ui-accent">{{ mode === 'edit' ? 'Plan de la vidéo' : 'Plan à valider' }}</p>
-      <h3 class="mt-1 text-lg font-semibold text-ui-ink">{{ mode === 'edit' ? 'Modifie les scènes, puis crée une nouvelle version' : 'Relis, corrige, puis lance la vidéo' }}</h3>
-      <p class="mt-1 text-xs leading-5 text-ui-ink-muted">
-        {{ mode === 'edit'
-          ? (lockSpoken ? 'Ta voix est ton enregistrement : le texte dit est verrouillé, seule la mise en scène change.' : 'Ce sont les scènes exactes de la version actuelle. Si le texte dit ne change pas, la même voix est réutilisée (gratuit) ; sinon la voix est régénérée.')
-          : 'Rien n’est encore dépensé en voix ni en montage.' }} Pour chaque scène, choisis « Ce qui s’affiche » : les champs proposés dessous
-        sont exactement ceux que cette mise en page lit. Tu peux aussi demander à Claude de réviser tout le plan. Ce que tu as écrit à la main est conservé.
-        Pour montrer un logo quand un mot est dit : écris <span class="font-ui-mono">[logo : Nom]</span> juste après ce mot (jamais lu à voix haute).
-      </p>
+  <section class="font-ui" :class="mode === 'edit' ? 'space-y-4 rounded-ui-card border border-ui-line bg-ui-surface p-4' : 'space-y-4'" :aria-label="mode === 'edit' ? 'Plan de la vidéo' : 'Plan à relire'">
+    <!-- Barre d actions : toujours visible pendant la relecture, avec le seul bouton principal de l ecran. -->
+    <template v-if="mode !== 'edit'">
+      <div class="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-ui-card border border-ui-line bg-ui-surface px-4 py-3 shadow-sm lg:top-2">
+        <h2 class="min-w-0 text-[15px] font-semibold text-ui-ink">Plan · {{ summaryLine }}</h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <UiButton variant="ghost" size="sm" :disabled="generating" @click="emit('discard')">Abandonner le plan</UiButton>
+          <UiButton variant="primary" :loading="generating" :disabled="revising || totalWords === 0" @click="emit('generate')">
+            {{ generating ? 'Montage en cours…' : 'Générer la vidéo' }}
+          </UiButton>
+        </div>
+      </div>
+      <div class="text-xs text-ui-ink-muted">
+        <p class="flex flex-wrap items-center gap-x-3">
+          <span class="min-w-0 break-words">{{ context }}</span>
+          <button type="button" class="min-h-11 rounded-ui-ctl font-semibold text-ui-accent hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20" @click="emit('settings')">Modifier</button>
+        </p>
+        <p>Rien n’est dépensé tant que tu ne génères pas.</p>
+      </div>
+    </template>
+    <header v-else>
+      <p class="text-xs font-semibold text-ui-accent">Plan de la vidéo</p>
+      <p class="mt-1 text-xs leading-5 text-ui-ink-muted">{{ lockSpoken ? 'Ta voix est ton enregistrement : le texte dit est verrouillé.' : 'Si le texte dit ne change pas, la même voix est réutilisée.' }}</p>
     </header>
 
-    <div class="grid gap-3 sm:grid-cols-2">
-      <UiField label="Titre de la vidéo" for-id="plan-title">
-        <UiInput id="plan-title" v-model="plan.title" maxlength="80" />
-      </UiField>
-      <UiField label="Légende du post" for-id="plan-caption">
-        <UiInput id="plan-caption" v-model="plan.caption" maxlength="600" />
-      </UiField>
-    </div>
-
-    <div v-if="clone" class="rounded-ui-ctl border border-ui-line-soft bg-ui-subtle p-3">
-      <p class="text-xs font-semibold text-ui-ink">Ton de la voix : clique pour insérer une balise là où tu es dans une scène</p>
-      <div class="mt-2 flex flex-wrap gap-1.5">
-        <button
-          v-for="tag in audioTags"
-          :key="tag.tag"
-          type="button"
-          :title="tag.description"
-          class="rounded-full border border-ui-line-input bg-ui-surface px-2.5 py-1 font-ui-mono text-[11px] text-ui-ink-2 transition-colors hover:border-ui-accent hover:bg-ui-accent-soft hover:text-ui-accent-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
-          @click="insertTag(tag.tag)"
-        >
-          [{{ tag.tag }}]
-        </button>
-      </div>
-      <p class="mt-2 text-[11px] leading-4 text-ui-ink-muted">
-        Une balise colore ce qui suit : « [excited] Eh oui ! ». Elle n’est jamais lue ni affichée. La ponctuation compte aussi (? ! … et phrases courtes).
-      </p>
-    </div>
+    <slot name="alerts" />
 
     <UiAlert v-if="plan.scenes.length >= MAX_PLAN_SCENES" :tone="plan.scenes.length > MAX_PLAN_SCENES ? 'error' : 'info'" :title="plan.scenes.length > MAX_PLAN_SCENES ? `Ce plan dépasse ${MAX_PLAN_SCENES} scènes` : `Limite de ${MAX_PLAN_SCENES} scènes atteinte`">
       <template v-if="plan.scenes.length > MAX_PLAN_SCENES">
@@ -47,60 +33,94 @@
       <template v-else>Tu ne peux plus ajouter de scène. Pour en ajouter une, fusionne deux scènes existantes.</template>
     </UiAlert>
 
-    <div class="flex items-center justify-between gap-2">
-      <p class="text-xs text-ui-ink-muted">{{ plan.scenes.length }} scènes. Clique sur une scène pour la déplier.</p>
-      <UiButton variant="ghost" size="sm" @click="setAllScenes(!allOpen)">{{ allOpen ? 'Tout replier' : 'Tout déplier' }}</UiButton>
-    </div>
-
-    <ol class="space-y-3">
-      <li v-for="(scene, index) in plan.scenes" :key="index" class="space-y-3 rounded-ui-card border border-ui-line p-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-ui-ctl py-1 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
-            :aria-expanded="isOpen(index) ? 'true' : 'false'"
-            :aria-controls="`plan-scene-${index}`"
-            @click="toggleScene(index)"
+    <div :class="mode === 'edit' ? 'space-y-4' : 'grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]'">
+      <div class="space-y-3">
+        <ol class="space-y-2" aria-label="Scènes">
+          <li
+            v-for="(row, position) in plan.scenes"
+            :key="sceneKey(row)"
+            class="flex items-start gap-1 rounded-ui-card border bg-ui-surface pr-1"
+            :class="position === index ? 'border-ui-accent' : 'border-ui-line'"
           >
-            <svg class="h-4 w-4 shrink-0 text-ui-ink-muted transition-transform" :class="isOpen(index) ? 'rotate-0' : '-rotate-90'" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-            <span class="shrink-0 text-sm font-semibold text-ui-ink">Scène {{ index + 1 }}</span>
-            <span class="shrink-0 font-ui-mono text-xs font-medium text-ui-ink-muted">~{{ wordsOf(scene.say) }} mots · ~{{ secondsOf(scene.say) }} s</span>
-            <span v-if="!isOpen(index)" class="min-w-0 truncate text-xs text-ui-ink-2">{{ layoutLabelOf(scene) }} · {{ summaryOf(scene) }}</span>
-            <UiBadge v-if="!isOpen(index) && problemOf(scene)" status="pending">À compléter</UiBadge>
-          </button>
-          <div class="flex items-center gap-1">
-            <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="lockSpoken || index === 0" aria-label="Monter la scène" @click="move(index, -1)">↑</button>
-            <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="lockSpoken || index === plan.scenes.length - 1" aria-label="Descendre la scène" @click="move(index, 1)">↓</button>
-            <button v-if="mode !== 'edit'" type="button" class="rounded-ui-ctl px-2 py-1 text-xs font-semibold text-ui-accent hover:bg-ui-accent-soft disabled:opacity-40" :disabled="previews[index]?.loading" @click="showPreview(index)">
-              {{ previews[index]?.loading ? 'Aperçu…' : 'Aperçu' }}
+            <button
+              type="button"
+              class="min-w-0 flex-1 rounded-ui-card px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
+              :aria-current="position === index ? 'true' : undefined"
+              @click="select(position)"
+            >
+              <span class="flex items-center gap-2">
+                <span class="shrink-0 font-ui-mono text-xs font-semibold text-ui-ink">{{ position + 1 }}</span>
+                <span class="min-w-0 truncate text-xs font-semibold text-ui-ink-2">{{ layoutLabelOf(row) }}</span>
+                <span class="ml-auto shrink-0 font-ui-mono text-xs text-ui-ink-muted">~{{ secondsOf(row.say) }} s</span>
+              </span>
+              <span class="mt-0.5 flex items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-sm text-ui-ink">{{ summaryOf(row) }}</span>
+                <UiBadge v-if="problemOf(row)" status="pending" class="shrink-0 whitespace-nowrap">À compléter</UiBadge>
+              </span>
             </button>
-            <button v-if="!lockSpoken" type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-ink-2 hover:bg-ui-subtle disabled:opacity-40" :disabled="plan.scenes.length >= MAX_PLAN_SCENES" :title="plan.scenes.length >= MAX_PLAN_SCENES ? `Limite de ${MAX_PLAN_SCENES} scènes atteinte` : ''" @click="addAfter(index)">+ Scène</button>
-            <button type="button" class="rounded-ui-ctl px-2 py-1 text-xs text-ui-danger-ink hover:bg-ui-danger-soft disabled:opacity-40" :disabled="lockSpoken || plan.scenes.length <= 2" @click="remove(index)">Supprimer</button>
-          </div>
-        </div>
+            <UiMenu v-if="!lockSpoken" class="mt-2" :items="menuFor(position)" :label="`Actions de la scène ${position + 1}`" @select="onMenu($event, position)" />
+          </li>
+        </ol>
 
-        <template v-if="isOpen(index)">
-        <div :id="`plan-scene-${index}`" class="hidden" aria-hidden="true" />
-        <div v-if="previews[index]?.image || previews[index]?.error" class="flex items-start gap-3 rounded-ui-ctl border border-ui-line-soft bg-ui-subtle p-3">
-          <img v-if="previews[index].image" :src="previews[index].image" class="w-40 shrink-0 rounded-ui-tag border border-ui-line" alt="Aperçu de la scène">
-          <div class="min-w-0 flex-1 space-y-1">
-            <p v-if="previews[index].image" class="text-xs leading-5 text-ui-ink-muted">
-              Image fixe de cette scène avec la DA de la vidéo, au moment où presque tout est affiché. Elle ne se met pas à jour toute seule : relance « Aperçu » après une modification.
-            </p>
-            <p v-else class="text-xs leading-5 text-ui-danger-ink">{{ previews[index].error }}</p>
-            <p v-if="previews[index].missing?.length" role="alert" class="text-xs font-semibold leading-5 text-ui-danger-ink">
-              Illisible, donc absent de l’aperçu : {{ previews[index].missing.join(', ') }}. La vidéo sera refusée tant que le plan s’en sert : réimporte ou retire les images ; pour une pose, choisis « Aucun avatar » sur la DA ou régénère-la (payant).
-            </p>
-            <button type="button" class="text-xs font-semibold text-ui-ink-2 hover:underline" @click="closePreview(index)">Fermer l’aperçu</button>
+        <UiDisclosure title="Titre et légende du post">
+          <div class="space-y-3">
+            <UiField label="Titre de la vidéo" for-id="plan-title">
+              <UiInput id="plan-title" v-model="plan.title" maxlength="80" />
+            </UiField>
+            <UiField label="Légende du post" for-id="plan-caption">
+              <UiInput id="plan-caption" v-model="plan.caption" maxlength="600" />
+            </UiField>
           </div>
-        </div>
+        </UiDisclosure>
 
-        <UiField label="Ce que dit la voix" :for-id="`plan-say-${index}`" :hint="clone ? 'Avec les balises de ton entre crochets si tu en veux.' : ''">
-          <UiTextarea :id="`plan-say-${index}`" v-model="scene.say" :rows="2" :maxlength="400" :readonly="lockSpoken" @focus="focused = index" />
+        <StudioFacelessInstructions
+          v-if="mode !== 'edit'"
+          v-model="instruction"
+          :suggestions="REVISE_SUGGESTIONS"
+          placeholder="Ex. : l’accroche est trop sage, prends position dès la première phrase."
+          submit-label="Réviser avec Claude"
+          loading-label="Claude révise…"
+          :loading="revising"
+          :disabled="generating"
+          @submit="emit('revise', $event)"
+        >
+          <template #extra>
+            <UiButton variant="ghost" size="sm" @click="emit('advice')">Avis de Claude</UiButton>
+          </template>
+        </StudioFacelessInstructions>
+      </div>
+
+      <div v-if="scene" :id="`plan-editor-${uid}`" :key="sceneKey(scene)" class="scroll-mt-40 space-y-3 rounded-ui-card border border-ui-line bg-ui-surface p-4">
+        <h3 class="text-[15px] font-semibold text-ui-ink">
+          Scène {{ index + 1 }}
+          <span class="font-ui-mono text-xs font-medium text-ui-ink-muted">~{{ wordsOf(scene.say) }} mots · ~{{ secondsOf(scene.say) }} s</span>
+        </h3>
+
+        <UiField label="Ce que dit la voix" :for-id="`plan-say-${index}`">
+          <UiTextarea :id="`plan-say-${index}`" v-model="scene.say" :rows="3" :maxlength="400" :readonly="lockSpoken" />
           <div v-if="!lockSpoken && scene.layout !== 'free' && logoChoices.length > 1" class="mt-2 max-w-xs">
             <UiSelect :id="`plan-logo-${index}`" :model-value="''" :options="logoChoices" aria-label="Insérer un logo dans le texte dit" @update:model-value="(name) => insertLogo(scene, name)" />
           </div>
         </UiField>
+
+        <div v-if="clone && !lockSpoken" class="flex flex-wrap gap-1.5" role="group" aria-label="Balises de ton">
+          <button
+            v-for="tag in audioTags"
+            :key="tag.tag"
+            type="button"
+            :title="tag.description"
+            class="rounded-full border border-ui-line-input bg-ui-surface px-2.5 py-1 font-ui-mono text-[11px] text-ui-ink-2 transition-colors hover:border-ui-accent hover:bg-ui-accent-soft hover:text-ui-accent-ink focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
+            @click="insertTag(tag.tag)"
+          >
+            [{{ tag.tag }}]
+          </button>
+        </div>
+
+        <UiHint label="Logos, mise en avant et tons">
+          <p><span class="font-ui-mono">[logo : Nom]</span> juste après un mot montre ce logo (jamais lu à voix haute).</p>
+          <p><span class="font-ui-mono">**mot**</span> met un mot en avant à l’écran.</p>
+          <p v-if="clone">Une balise colore ce qui suit : « [excited] Eh oui ! ». Elle n’est ni lue ni affichée.</p>
+        </UiHint>
 
         <template v-if="scene.layout === 'free'">
           <div class="grid gap-3 sm:grid-cols-3">
@@ -116,19 +136,14 @@
           </div>
           <p class="text-xs leading-5 text-ui-ink-muted">
             <span v-if="index === 0 && OPENING_TEMPLATES.includes(template) && plan.opening !== false">Ouverture de la vidéo : la phrase s’affiche en très grand avec l’avatar, à la place du dessin. </span>
-            <span v-else-if="scene.idea">À l’écran : {{ scene.idea }}. </span>Pour changer le dessin, demande-le à Claude plus bas (« scène {{ index + 1 }} : … »).
+            <span v-else-if="scene.idea">À l’écran : {{ scene.idea }}. </span>Pour changer le dessin, demande-le dans « Consignes » (« scène {{ index + 1 }} : … »).
           </p>
         </template>
 
         <template v-else>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <UiField label="Ce qui s’affiche" :for-id="`plan-layout-${index}`">
-            <UiSelect :id="`plan-layout-${index}`" v-model="scene.layout" :options="layoutOptions(scene)" />
-          </UiField>
-          <UiField label="Fond" :for-id="`plan-bg-${index}`">
-            <UiSelect :id="`plan-bg-${index}`" v-model="scene.bg" :options="BG_OPTIONS" />
-          </UiField>
-        </div>
+        <UiField label="Ce qui s’affiche" :for-id="`plan-layout-${index}`">
+          <UiSelect :id="`plan-layout-${index}`" v-model="scene.layout" :options="layoutOptions(scene)" />
+        </UiField>
 
         <StudioFacelessImagePicker
           v-if="specOf(scene).kind === 'photo'"
@@ -139,7 +154,7 @@
           @imported="emit('imported', $event)"
         />
 
-        <div class="grid gap-3 sm:grid-cols-2">
+        <div v-if="specOf(scene).fields.length" class="grid gap-3 sm:grid-cols-2">
           <UiField
             v-for="field in specOf(scene).fields"
             :key="field.key"
@@ -149,25 +164,7 @@
           >
             <UiInput :id="`plan-${field.key}-${index}`" v-model="scene[field.key]" :maxlength="field.max" />
           </UiField>
-          <UiField v-if="specOf(scene).tab" :label="specOf(scene).tab.label" :for-id="`plan-tab-${index}`" hint="Facultatif.">
-            <UiInput :id="`plan-tab-${index}`" v-model="scene.tab" :maxlength="specOf(scene).tab.max" />
-          </UiField>
-          <UiField v-if="specOf(scene).jp" :label="specOf(scene).jp.label" :for-id="`plan-jp-${index}`" hint="Facultatif, rien n’est dessiné si c’est vide.">
-            <UiInput :id="`plan-jp-${index}`" v-model="scene.jp" :maxlength="specOf(scene).jp.max" />
-          </UiField>
-          <UiField v-if="specOf(scene).emoji" :label="template === 'classic' ? 'Emoji (autocollant)' : 'Emoji de l’icône'" :for-id="`plan-emoji-${index}`" hint="Facultatif.">
-            <UiInput :id="`plan-emoji-${index}`" v-model="scene.emoji" maxlength="8" />
-          </UiField>
         </div>
-
-        <div v-if="specOf(scene).kind === 'photo'">
-          <UiSwitch :model-value="scene.frame === 'bare'" label="Capture seule" @update:model-value="scene.frame = $event ? 'bare' : ''" />
-          <p class="ml-14 text-xs text-ui-ink-muted">{{ scene.frame === 'bare' ? 'L’image s’affiche entière, au centre, sans carte ni fenêtre autour.' : 'Comme la direction artistique.' }}</p>
-        </div>
-
-        <UiField v-if="specOf(scene).code" :label="specOf(scene).code.label" :for-id="`plan-code-${index}`" hint="Facultatif : sans code, une ligne est déduite du mot clé.">
-          <UiTextarea :id="`plan-code-${index}`" :model-value="(scene.code || []).join('\n')" :rows="3" @update:model-value="setCode(scene, $event)" />
-        </UiField>
 
         <div v-if="specOf(scene).items" class="space-y-2">
           <p class="text-xs font-semibold text-ui-ink">
@@ -189,42 +186,6 @@
           </div>
           <UiButton variant="secondary" size="sm" :disabled="(scene.items || []).length >= specOf(scene).items.max" @click="addItem(scene)">+ Élément</UiButton>
         </div>
-
-        <div v-if="specOf(scene).compare" class="space-y-2">
-          <p class="text-xs font-semibold text-ui-ink">
-            Comparaisons
-            <span class="font-normal text-ui-ink-muted">(facultatif, uniquement des chiffres présents dans ce qui est dit)</span>
-          </p>
-          <div v-for="(row, rowIndex) in scene.compare || []" :key="rowIndex" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <div>
-              <UiInput v-model="row.label" maxlength="24" placeholder="Libellé (ex. Avant)" :aria-label="`Libellé de la comparaison ${rowIndex + 1}`" />
-              <p class="mt-1 text-xs text-ui-ink-muted">{{ String(row.label || '').length }} / 24 caractères</p>
-            </div>
-            <div>
-              <UiInput v-model="row.value" maxlength="24" placeholder="Valeur (ex. 12 %)" :aria-label="`Valeur de la comparaison ${rowIndex + 1}`" />
-              <p class="mt-1 text-xs text-ui-ink-muted">{{ String(row.value || '').length }} / 24 caractères</p>
-            </div>
-            <UiButton variant="ghost" size="sm" @click="removeRow(scene.compare, rowIndex)">Retirer</UiButton>
-          </div>
-          <UiButton variant="secondary" size="sm" :disabled="(scene.compare || []).length >= specOf(scene).compare.max" @click="addRow(scene, 'compare', specOf(scene).compare.max)">+ Comparaison</UiButton>
-        </div>
-
-        <div v-if="specOf(scene).series" class="space-y-2">
-          <p class="text-xs font-semibold text-ui-ink">
-            Points de la courbe
-            <span class="font-normal text-ui-ink-muted">(facultatif, 2 au minimum pour tracer une courbe)</span>
-          </p>
-          <div v-for="(row, rowIndex) in scene.series || []" :key="rowIndex" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
-            <UiInput v-model="row.label" maxlength="10" placeholder="Repère (ex. Jan)" :aria-label="`Repère du point ${rowIndex + 1}`" />
-            <UiInput v-model="row.value" maxlength="16" placeholder="Valeur" :aria-label="`Valeur du point ${rowIndex + 1}`" />
-            <UiButton variant="ghost" size="sm" @click="removeRow(scene.series, rowIndex)">Retirer</UiButton>
-          </div>
-          <UiButton variant="secondary" size="sm" :disabled="(scene.series || []).length >= specOf(scene).series.max" @click="addRow(scene, 'series', specOf(scene).series.max)">+ Point</UiButton>
-        </div>
-
-        <UiField v-if="specOf(scene).toast" label="Type de notification" :for-id="`plan-tab-tone-${index}`" hint="Le petit encart sous la phrase (champ « Notification »).">
-          <UiSelect :id="`plan-tab-tone-${index}`" :model-value="scene.tabTone || ''" :options="TOAST_OPTIONS" @update:model-value="scene.tabTone = $event" />
-        </UiField>
 
         <div v-if="specOf(scene).slideshow" class="space-y-3">
           <UiField
@@ -324,10 +285,91 @@
           <p class="text-xs leading-5 text-ui-ink-muted">Rangée de tête en premier. Chaque logo entre au mot que tu dis (« Stripe »…) et glisse vers sa rangée ; sans mot, les logos entrent à intervalles réguliers. Les logos viennent du dossier de la persona ou de la bibliothèque : l’ordre est le tien, rien n’est inventé. Raccourci : écris [classe : Stripe -> S] dans « Ce que dit la voix », juste après le mot, pour placer Stripe dans la rangée S (converti au lancement ; jamais lu à voix haute).</p>
         </div>
         <UiAlert v-if="problemOf(scene)" tone="info">{{ problemOf(scene) }}</UiAlert>
+
+        <UiDisclosure title="Options de la scène">
+          <div class="space-y-3">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <UiField label="Fond" :for-id="`plan-bg-${index}`">
+            <UiSelect :id="`plan-bg-${index}`" v-model="scene.bg" :options="BG_OPTIONS" />
+          </UiField>
+          <UiField v-if="specOf(scene).tab" :label="specOf(scene).tab.label" :for-id="`plan-tab-${index}`" hint="Facultatif.">
+            <UiInput :id="`plan-tab-${index}`" v-model="scene.tab" :maxlength="specOf(scene).tab.max" />
+          </UiField>
+          <UiField v-if="specOf(scene).jp" :label="specOf(scene).jp.label" :for-id="`plan-jp-${index}`" hint="Facultatif, rien n’est dessiné si c’est vide.">
+            <UiInput :id="`plan-jp-${index}`" v-model="scene.jp" :maxlength="specOf(scene).jp.max" />
+          </UiField>
+          <UiField v-if="specOf(scene).emoji" :label="template === 'classic' ? 'Emoji (autocollant)' : 'Emoji de l’icône'" :for-id="`plan-emoji-${index}`" hint="Facultatif.">
+            <UiInput :id="`plan-emoji-${index}`" v-model="scene.emoji" maxlength="8" />
+          </UiField>
+        </div>
+
+        <div v-if="specOf(scene).kind === 'photo'">
+          <UiSwitch :model-value="scene.frame === 'bare'" label="Capture seule" @update:model-value="scene.frame = $event ? 'bare' : ''" />
+          <p class="ml-14 text-xs text-ui-ink-muted">{{ scene.frame === 'bare' ? 'L’image s’affiche entière, au centre, sans carte ni fenêtre autour.' : 'Comme la direction artistique.' }}</p>
+        </div>
+
+        <UiField v-if="specOf(scene).code" :label="specOf(scene).code.label" :for-id="`plan-code-${index}`" hint="Facultatif : sans code, une ligne est déduite du mot clé.">
+          <UiTextarea :id="`plan-code-${index}`" :model-value="(scene.code || []).join('\n')" :rows="3" @update:model-value="setCode(scene, $event)" />
+        </UiField>
+
+        <div v-if="specOf(scene).compare" class="space-y-2">
+          <p class="text-xs font-semibold text-ui-ink">
+            Comparaisons
+            <span class="font-normal text-ui-ink-muted">(facultatif, uniquement des chiffres présents dans ce qui est dit)</span>
+          </p>
+          <div v-for="(row, rowIndex) in scene.compare || []" :key="rowIndex" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <div>
+              <UiInput v-model="row.label" maxlength="24" placeholder="Libellé (ex. Avant)" :aria-label="`Libellé de la comparaison ${rowIndex + 1}`" />
+              <p class="mt-1 text-xs text-ui-ink-muted">{{ String(row.label || '').length }} / 24 caractères</p>
+            </div>
+            <div>
+              <UiInput v-model="row.value" maxlength="24" placeholder="Valeur (ex. 12 %)" :aria-label="`Valeur de la comparaison ${rowIndex + 1}`" />
+              <p class="mt-1 text-xs text-ui-ink-muted">{{ String(row.value || '').length }} / 24 caractères</p>
+            </div>
+            <UiButton variant="ghost" size="sm" @click="removeRow(scene.compare, rowIndex)">Retirer</UiButton>
+          </div>
+          <UiButton variant="secondary" size="sm" :disabled="(scene.compare || []).length >= specOf(scene).compare.max" @click="addRow(scene, 'compare', specOf(scene).compare.max)">+ Comparaison</UiButton>
+        </div>
+
+        <div v-if="specOf(scene).series" class="space-y-2">
+          <p class="text-xs font-semibold text-ui-ink">
+            Points de la courbe
+            <span class="font-normal text-ui-ink-muted">(facultatif, 2 au minimum pour tracer une courbe)</span>
+          </p>
+          <div v-for="(row, rowIndex) in scene.series || []" :key="rowIndex" class="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <UiInput v-model="row.label" maxlength="10" placeholder="Repère (ex. Jan)" :aria-label="`Repère du point ${rowIndex + 1}`" />
+            <UiInput v-model="row.value" maxlength="16" placeholder="Valeur" :aria-label="`Valeur du point ${rowIndex + 1}`" />
+            <UiButton variant="ghost" size="sm" @click="removeRow(scene.series, rowIndex)">Retirer</UiButton>
+          </div>
+          <UiButton variant="secondary" size="sm" :disabled="(scene.series || []).length >= specOf(scene).series.max" @click="addRow(scene, 'series', specOf(scene).series.max)">+ Point</UiButton>
+        </div>
+
+        <UiField v-if="specOf(scene).toast" label="Type de notification" :for-id="`plan-tab-tone-${index}`" hint="Le petit encart sous la phrase (champ « Notification »).">
+          <UiSelect :id="`plan-tab-tone-${index}`" :model-value="scene.tabTone || ''" :options="TOAST_OPTIONS" @update:model-value="scene.tabTone = $event" />
+        </UiField>
+
+          </div>
+        </UiDisclosure>
         </template>
-        </template>
-      </li>
-    </ol>
+
+        <div v-if="mode !== 'edit'" class="space-y-3 border-t border-ui-line-soft pt-3">
+          <UiButton variant="secondary" size="sm" :loading="previews[index]?.loading" @click="showPreview(index)">
+            {{ previews[index]?.loading ? 'Aperçu en cours…' : 'Aperçu de cette scène' }}
+          </UiButton>
+          <div v-if="previews[index]?.image || previews[index]?.error" class="flex flex-wrap items-start gap-3 rounded-ui-ctl border border-ui-line-soft bg-ui-subtle p-3">
+            <img v-if="previews[index].image" :src="previews[index].image" class="w-56 max-w-full shrink-0 rounded-ui-tag border border-ui-line" alt="Aperçu de la scène">
+            <div class="min-w-0 flex-1 basis-48 space-y-1">
+              <p v-if="previews[index].image" class="text-xs leading-5 text-ui-ink-muted">Image fixe. Relance l’aperçu après une modification.</p>
+              <p v-else class="text-xs leading-5 text-ui-danger-ink">{{ previews[index].error }}</p>
+              <p v-if="previews[index].missing?.length" role="alert" class="text-xs font-semibold leading-5 text-ui-danger-ink">
+                Illisible, donc absent de l’aperçu : {{ previews[index].missing.join(', ') }}. La vidéo sera refusée tant que le plan s’en sert : réimporte ou retire les images ; pour une pose, choisis « Aucun avatar » sur la DA ou régénère-la (payant).
+              </p>
+              <button type="button" class="min-h-11 text-xs font-semibold text-ui-ink-2 hover:underline" @click="closePreview(index)">Fermer l’aperçu</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- Sur un plan a creer, l interrupteur vit dans les reglages de la page ; ici, seulement pour une video deja faite. -->
     <UiSwitch
@@ -337,38 +379,12 @@
       @update:model-value="plan.opening = $event"
     />
 
-    <div v-if="mode !== 'edit'" class="space-y-2 rounded-ui-card border border-ui-line-soft bg-ui-subtle p-3">
-      <UiField
-        label="Demander à Claude de réviser le plan"
-        for-id="plan-revise"
-        hint="Comme à un monteur : « trop mou, sois plus clivant », « accroche plus agressive », « fond sombre sur le chiffre », « étonne-toi sur le 70 % »."
-      >
-        <div class="mb-2 flex flex-wrap gap-1.5">
-          <button
-            v-for="suggestion in REVISE_SUGGESTIONS"
-            :key="suggestion"
-            type="button"
-            class="rounded-full border border-ui-line-input bg-ui-surface px-3 py-1 text-xs text-ui-ink-2 transition-colors hover:bg-ui-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
-            @click="instruction = suggestion"
-          >
-            {{ suggestion }}
-          </button>
-        </div>
-        <UiTextarea id="plan-revise" v-model="instruction" :rows="2" :maxlength="1000" placeholder="Ex. : l’accroche est trop sage, prends position dès la première phrase." />
-      </UiField>
-      <UiButton variant="secondary" size="sm" :loading="revising" :disabled="!instruction.trim() || generating" @click="emit('revise', instruction.trim())">
-        {{ revising ? 'Claude révise…' : 'Réviser avec Claude' }}
+    <footer v-if="mode === 'edit'" class="flex flex-wrap items-center gap-3 border-t border-ui-line-soft pt-3">
+      <UiButton variant="primary" :loading="generating" :disabled="totalWords === 0" @click="emit('generate')">
+        {{ generating ? 'Montage en cours…' : 'Créer la nouvelle version' }}
       </UiButton>
-    </div>
-
-    <footer class="flex flex-wrap items-center gap-3 border-t border-ui-line-soft pt-3">
-      <UiButton variant="primary" :loading="generating" :disabled="revising || totalWords === 0" @click="emit('generate')">
-        {{ generating ? 'Montage en cours…' : (mode === 'edit' ? 'Créer la nouvelle version' : 'Lancer la vidéo avec ce plan') }}
-      </UiButton>
-      <UiButton variant="ghost" size="sm" :disabled="generating" @click="emit('discard')">{{ mode === 'edit' ? 'Fermer sans enregistrer' : 'Abandonner ce plan' }}</UiButton>
-      <p class="text-xs text-ui-ink-muted">
-        {{ plan.scenes.length }} scènes · ~{{ totalWords }} mots · ~{{ Math.round(totalWords / WORDS_PER_SECOND) }} s de voix
-      </p>
+      <UiButton variant="ghost" size="sm" :disabled="generating" @click="emit('discard')">Fermer sans enregistrer</UiButton>
+      <p class="text-xs text-ui-ink-muted">{{ summaryLine }}</p>
     </footer>
   </section>
 </template>
@@ -402,26 +418,55 @@ const props = defineProps({
   audioTags: { type: Array, default: () => [] },
   revising: { type: Boolean, default: false },
   generating: { type: Boolean, default: false },
+  // Rappel affiche sous la barre d actions (idee, DA, duree).
+  context: { type: String, default: '' },
 })
-const emit = defineEmits(['update:modelValue', 'revise', 'generate', 'discard', 'imported'])
+const emit = defineEmits(['update:modelValue', 'revise', 'generate', 'discard', 'imported', 'settings', 'advice'])
+const { pushToast } = useUiFeedback()
 
 const plan = computed(() => props.modelValue)
 const instruction = ref('')
-const focused = ref(0)
+const uid = useId()
 
-// Scenes repliables : seule la premiere est ouverte au depart (les autres montrent une ligne de resume).
-const openScenes = ref(new Set([0]))
-const isOpen = (index) => openScenes.value.has(index)
-function toggleScene(index) {
-  const next = new Set(openScenes.value)
-  if (next.has(index)) next.delete(index)
-  else next.add(index)
-  openScenes.value = next
+// Une scene a la fois dans l editeur ; la liste sert a naviguer.
+const selected = ref(0)
+const index = computed(() => Math.max(0, Math.min(selected.value, plan.value.scenes.length - 1)))
+const scene = computed(() => plan.value.scenes[index.value])
+
+// Cle stable par scene (meme objet), pour ne pas melanger l etat de l editeur apres un deplacement.
+const sceneKeys = new WeakMap()
+let lastSceneKey = 0
+function sceneKey(row) {
+  const raw = toRaw(row)
+  if (!sceneKeys.has(raw)) sceneKeys.set(raw, ++lastSceneKey)
+  return sceneKeys.get(raw)
 }
-function setAllScenes(open) {
-  openScenes.value = open ? new Set(plan.value.scenes.map((_, i) => i)) : new Set()
+
+function select(position) {
+  selected.value = position
+  // Sur petit ecran l editeur est sous la liste : on y descend.
+  if (import.meta.client && window.innerWidth < 1024) {
+    nextTick(() => document.getElementById(`plan-editor-${uid}`)?.scrollIntoView({ block: 'start' }))
+  }
 }
-const allOpen = computed(() => plan.value.scenes.length > 0 && plan.value.scenes.every((_, i) => openScenes.value.has(i)))
+
+function menuFor(position) {
+  const full = plan.value.scenes.length >= MAX_PLAN_SCENES
+  return [
+    { key: 'add', label: 'Ajouter une scène après', disabled: full, hint: full ? `max. ${MAX_PLAN_SCENES}` : '' },
+    { key: 'up', label: 'Monter ↑', disabled: position === 0 },
+    { key: 'down', label: 'Descendre ↓', disabled: position === plan.value.scenes.length - 1 },
+    { key: 'sep', separator: true },
+    { key: 'delete', label: 'Supprimer', danger: true, disabled: plan.value.scenes.length <= 2 },
+  ]
+}
+function onMenu(item, position) {
+  if (item.key === 'add') addAfter(position)
+  else if (item.key === 'up') move(position, -1)
+  else if (item.key === 'down') move(position, 1)
+  else if (item.key === 'delete') remove(position)
+}
+
 function layoutLabelOf(scene) {
   return (layoutOptions(scene).find((option) => option.value === scene.layout) || {}).label || ''
 }
@@ -472,7 +517,8 @@ const REVISE_SUGGESTIONS = [
 
 const wordsOf = (say) => String(say || '').replace(TAG, ' ').split(/\s+/).filter(Boolean).length
 const secondsOf = (say) => Math.max(1, Math.round(wordsOf(say) / WORDS_PER_SECOND))
-const totalWords = computed(() => plan.value.scenes.reduce((sum, scene) => sum + wordsOf(scene.say), 0))
+const totalWords = computed(() => plan.value.scenes.reduce((sum, row) => sum + wordsOf(row.say), 0))
+const summaryLine = computed(() => `${plan.value.scenes.length} scènes · ~${totalWords.value} mots · ~${Math.round(totalWords.value / WORDS_PER_SECOND)} s de voix`)
 
 // Une mise en page absente de la liste (ex. « label » hors Herbier) reste proposee si la scene l utilise deja.
 function layoutOptions(scene) {
@@ -613,42 +659,52 @@ function closePreview(index) {
   previews.value = rest
 }
 
-function move(index, delta) {
+function move(position, delta) {
   const scenes = plan.value.scenes
-  const target = index + delta
+  const target = position + delta
   if (target < 0 || target >= scenes.length) return
-  ;[scenes[index], scenes[target]] = [scenes[target], scenes[index]]
-  const next = new Set(openScenes.value)
-  const a = next.has(index)
-  const b = next.has(target)
-  next.delete(index); next.delete(target)
-  if (a) next.add(target)
-  if (b) next.add(index)
-  openScenes.value = next
+  const current = scene.value
+  ;[scenes[position], scenes[target]] = [scenes[target], scenes[position]]
+  selected.value = scenes.indexOf(current)
   previews.value = {}
 }
-function addAfter(index) {
-  plan.value.scenes.splice(index + 1, 0, blankScene())
-  openScenes.value = new Set([...openScenes.value].map((i) => (i > index ? i + 1 : i)).concat(index + 1))
+function addAfter(position) {
+  plan.value.scenes.splice(position + 1, 0, blankScene())
   previews.value = {}
-  focused.value = index + 1
+  select(position + 1)
 }
-function remove(index) {
+// Suppression annulable : le texte ecrit a la main ne se perd pas sur un clic.
+function remove(position) {
   if (plan.value.scenes.length <= 2) return
-  plan.value.scenes.splice(index, 1)
-  openScenes.value = new Set([...openScenes.value].filter((i) => i !== index).map((i) => (i > index ? i - 1 : i)))
+  const owner = plan.value
+  const current = scene.value
+  const [removed] = owner.scenes.splice(position, 1)
+  const kept = owner.scenes.indexOf(current)
+  selected.value = kept >= 0 ? kept : Math.min(position, owner.scenes.length - 1)
   previews.value = {}
+  pushToast({
+    title: 'Scène supprimée',
+    message: `La scène ${position + 1} a été retirée du plan.`,
+    duration: 8000,
+    actionLabel: 'Annuler',
+    actionCallback: () => {
+      // Le plan a pu etre abandonne ou revise entre-temps : on ne restaure que dans le meme.
+      if (toRaw(plan.value) !== toRaw(owner) || owner.scenes.length >= MAX_PLAN_SCENES) return
+      owner.scenes.splice(Math.min(position, owner.scenes.length), 0, removed)
+      selected.value = Math.min(position, owner.scenes.length - 1)
+      previews.value = {}
+    },
+  })
 }
 
 // Insere la balise a l endroit du curseur de la scene en cours d edition.
 function insertTag(tag) {
-  const index = Math.min(focused.value, plan.value.scenes.length - 1)
-  const scene = plan.value.scenes[index]
-  const el = import.meta.client ? document.getElementById(`plan-say-${index}`) : null
-  const text = String(scene.say || '')
+  const target = scene.value
+  const el = import.meta.client ? document.getElementById(`plan-say-${index.value}`) : null
+  const text = String(target.say || '')
   const position = typeof el?.selectionStart === 'number' ? el.selectionStart : text.length
   const insertion = `[${tag}] `
-  scene.say = `${text.slice(0, position)}${insertion}${text.slice(position)}`
+  target.say = `${text.slice(0, position)}${insertion}${text.slice(position)}`
   nextTick(() => {
     if (!el) return
     el.focus()

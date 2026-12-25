@@ -97,3 +97,12 @@ test('la limite de scenes du plan est la meme cote page et cote serveur', async 
   assert.equal(MAX_PLAN_SCENES, MAX_SCENES);
   assert.equal(MAX_SCENES, 24);
 });
+
+test('plan sauvegarde : le brief saisi revient avec le plan, y compris sur une ancienne sauvegarde sans brief', async () => {
+  const { starterPlan, parseSavedPlan, serializePlan } = await import('../app/utils/facelessStarterPlan.js');
+  const now = Date.now();
+  const raw = serializePlan(starterPlan(), { profileId: 'p1', now, brief: { idea: 'Mon idee', sourceArticle: 'Titre' } });
+  assert.deepEqual(parseSavedPlan(raw, { profileId: 'p1', now }).brief, { idea: 'Mon idee', sourceText: '', sourceArticle: 'Titre' });
+  const old = serializePlan(starterPlan(), { profileId: 'p1', now });
+  assert.deepEqual(parseSavedPlan(old, { profileId: 'p1', now }).brief, { idea: '', sourceText: '', sourceArticle: '' });
+});
