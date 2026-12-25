@@ -5,7 +5,41 @@
       <StudioFormatBar />
     </header>
 
-    <div class="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
+    <div v-if="planScreen" class="mt-6">
+      <StudioFacelessPlanEditor
+        v-model="plan"
+        :context="planContext"
+        :template="selectedStyle?.template || 'classic'"
+        :clone="voiceMode === 'clone'"
+        :audio-tags="options?.audioTags || []"
+        :transition-options="options?.slideshowTransitions || []"
+        :display-options="options?.slideshowDisplays || []"
+        :logo-options="options?.libraryLogos || []"
+        :sfx-options="options?.sfx || []"
+        :profile-id="profileId"
+        :style-slot="Number(styleSlot) || 0"
+        :illustrations="styleInfo?.illustrations || []"
+        :revising="revising"
+        :generating="polling || launching"
+        @imported="onIllustrationImported"
+        @revise="revisePlan"
+        @generate="generate"
+        @discard="discardPlan"
+        @settings="openPlanSettings"
+        @advice="adviceOpen = true"
+      >
+        <template #alerts>
+          <p v-if="planRestoredAt" class="text-xs text-ui-ink-2" role="status">Plan retrouvé dans ce navigateur ({{ planRestoredLabel }}), sans rappeler Claude.</p>
+          <UiAlert v-if="errorMessage" title="La génération n’a pas pu démarrer">{{ errorMessage }}</UiAlert>
+          <UiAlert v-if="planError" title="Le plan n’a pas pu être préparé">{{ planError }}</UiAlert>
+          <UiAlert v-if="plan.notices?.length" title="Une image demandée est introuvable">
+            <p v-for="notice in plan.notices" :key="notice">{{ notice }}</p>
+          </UiAlert>
+        </template>
+      </StudioFacelessPlanEditor>
+    </div>
+
+    <div v-else class="mt-6 grid grid-cols-[minmax(0,1fr)] items-start gap-5 xl:grid-cols-[minmax(0,1.3fr)_minmax(320px,0.9fr)]">
       <UiCard>
         <template #title>Ta vidéo</template>
 
@@ -171,17 +205,24 @@
             <p v-if="!settingsOpen" class="pb-2 pl-6 text-xs text-ui-ink-muted">{{ settingsSummary }}</p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div v-if="plan" class="flex flex-wrap items-center gap-3">
+            <UiButton v-if="voiceMode !== 'own'" variant="primary" @click="backToForm = false">Reprendre le plan</UiButton>
+            <UiButton variant="ghost" size="sm" @click="discardPlan">Abandonner le plan</UiButton>
+            <p class="basis-full text-xs text-ui-ink-muted">
+              {{ voiceMode === 'own' ? 'Un plan est en attente : abandonne-le pour monter avec ton enregistrement.' : 'Un plan est en attente de relecture. Tes réglages ci-dessus s’appliqueront à la vidéo.' }}
+            </p>
+          </div>
+          <div v-else class="flex flex-wrap items-center gap-3">
             <template v-if="voiceMode === 'own'">
-              <UiButton variant="primary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
+              <UiButton variant="primary" :loading="polling" :disabled="!canGenerate" @click="generate">
                 {{ polling ? 'Montage en cours…' : 'Monter avec ma voix' }}
               </UiButton>
             </template>
             <template v-else>
-              <UiButton v-if="!plan" variant="primary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
+              <UiButton variant="primary" :loading="planLoading" :disabled="!canGenerate" @click="makePlan">
                 {{ planLoading ? (freeScreens ? 'Claude compose les écrans…' : 'Claude écrit le plan…') : 'Préparer le plan à relire' }}
               </UiButton>
-              <UiButton variant="secondary" :loading="polling" :disabled="!canGenerate || Boolean(plan)" @click="generate">
+              <UiButton variant="secondary" :loading="polling" :disabled="!canGenerate" @click="generate">
                 {{ polling ? 'Montage en cours…' : 'Générer directement' }}
               </UiButton>
               <UiMenu
@@ -205,44 +246,11 @@
             </p>
           </div>
 
-          <StudioFacelessAdvice
-            v-if="voiceMode !== 'own'"
-            v-model:open="adviceOpen"
-            :build-body="adviceBody"
-            :plan-ready="Boolean(plan)"
-            :applying="revising"
-            @apply="applyAdvice"
-          />
           <UiAlert v-if="errorMessage" title="La génération n’a pas pu démarrer">{{ errorMessage }}</UiAlert>
           <UiAlert v-if="planError" title="Le plan n’a pas pu être préparé">{{ planError }}</UiAlert>
           <UiAlert v-if="plan?.notices?.length" title="Une image demandée est introuvable">
             <p v-for="notice in plan.notices" :key="notice">{{ notice }}</p>
           </UiAlert>
-
-          <UiAlert v-if="plan && planRestoredAt" tone="info" title="Plan retrouvé">
-            Ce plan était enregistré dans ce navigateur ({{ planRestoredLabel }}), avec la DA « {{ selectedStyle?.name || 'principale' }} ». Rien n'a été redemandé à Claude. « Abandonner ce plan » pour repartir de zéro.
-          </UiAlert>
-
-          <StudioFacelessPlanEditor
-            v-if="plan"
-            v-model="plan"
-            :template="selectedStyle?.template || 'classic'"
-            :clone="voiceMode === 'clone'"
-            :audio-tags="options?.audioTags || []"
-            :transition-options="options?.slideshowTransitions || []"
-            :display-options="options?.slideshowDisplays || []"
-            :logo-options="options?.libraryLogos || []"
-            :sfx-options="options?.sfx || []"
-            :profile-id="profileId"
-            :style-slot="Number(styleSlot) || 0"
-            :illustrations="styleInfo?.illustrations || []"
-            @imported="onIllustrationImported"
-            :revising="revising"
-            :generating="polling"
-            @revise="revisePlan"
-            @generate="generate"
-            @discard="discardPlan"
-          />
         </div>
       </UiCard>
 
@@ -359,6 +367,15 @@
         </div>
       </UiCard>
     </div>
+
+    <StudioFacelessAdvice
+      v-if="voiceMode !== 'own'"
+      v-model:open="adviceOpen"
+      :build-body="adviceBody"
+      :plan-ready="Boolean(plan)"
+      :applying="revising"
+      @apply="applyAdvice"
+    />
   </div>
 </template>
 
@@ -367,6 +384,7 @@ useSeoMeta({ title: 'Vidéo faceless' })
 
 const { pushToast, requestConfirmation } = useUiFeedback()
 const route = useRoute()
+const router = useRouter()
 
 // Consignes types (inspirees des allers-retours du tuto) : un clic les place dans la zone de retouche.
 const RETOUCH_SUGGESTIONS = [
@@ -703,6 +721,34 @@ async function awaitPlan(result) {
   return null
 }
 
+// ---- Ecran Plan : des qu un plan existe, il remplace le formulaire (sauf retour explicite par « Modifier »).
+const backToForm = ref(false)
+const planScreen = computed(() => Boolean(plan.value) && !backToForm.value && voiceMode.value !== 'own')
+const planContext = computed(() => {
+  const text = idea.value.trim() || sourceText.value.trim()
+  return [
+    text ? `Idée : ${text.length > 70 ? `${text.slice(0, 70)}…` : text}` : '',
+    selectedStyle.value ? `DA ${selectedStyle.value.name}` : 'DA par défaut',
+    `${durationSeconds.value} s`,
+    captions.value ? 'sous-titres' : 'sans sous-titres',
+  ].filter(Boolean).join(' · ')
+})
+function openPlanSettings() {
+  backToForm.value = true
+  settingsOpen.value = true
+}
+// Le plan tel qu il a ete recu : sert a ne demander confirmation que s il y a quelque chose a perdre.
+let planBaseline = null
+// L adresse garde la persona : apres un rechargement, le plan sauvegarde est retrouve.
+watch(() => Boolean(plan.value), (present) => {
+  if (!present) {
+    backToForm.value = false
+    planBaseline = null
+  } else if (import.meta.client && profileId.value && route.query.profile !== profileId.value) {
+    router.replace({ query: { ...route.query, profile: profileId.value } })
+  }
+})
+
 const adviceOpen = ref(false)
 const otherActions = computed(() => [
   { key: 'blank', label: 'Écrire le plan moi-même', disabled: Boolean(plan.value) || polling.value || planLoading.value },
@@ -730,9 +776,20 @@ function startBlankPlan(kind = '') {
   planError.value = ''
   planRestoredAt.value = 0
   plan.value = kind === 'tier' ? tierStarterPlan() : starterPlan()
+  planBaseline = JSON.stringify(plan.value)
 }
 
-function discardPlan() {
+async function discardPlan() {
+  // Un plan retrouve (sans reference) ou modifie ne s abandonne pas sur un seul clic.
+  if (JSON.stringify(plan.value) !== planBaseline) {
+    const ok = await requestConfirmation({
+      title: 'Abandonner ce plan ?',
+      message: 'Les scènes et les textes de ce plan seront perdus.',
+      confirmLabel: 'Abandonner',
+      tone: 'danger',
+    })
+    if (!ok) return
+  }
   planRestoredAt.value = 0
   plan.value = null
 }
@@ -761,6 +818,10 @@ function restoreSavedPlan() {
     if (!saved) return
     plan.value = saved.plan
     planRestoredAt.value = saved.savedAt
+    // Ce qui est deja saisi sur la page n est jamais ecrase.
+    idea.value = idea.value || saved.brief.idea
+    sourceText.value = sourceText.value || saved.brief.sourceText
+    sourceArticle.value = sourceArticle.value || saved.brief.sourceArticle
     pendingStyleSlot = saved.styleSlot
     applyPendingStyleSlot()
   } catch {
@@ -769,19 +830,37 @@ function restoreSavedPlan() {
 }
 
 let planSaveTimer = null
+function savePlanNow() {
+  if (!import.meta.client) return
+  clearTimeout(planSaveTimer)
+  planSaveTimer = null
+  try {
+    if (plan.value) {
+      localStorage.setItem(PLAN_STORAGE_KEY, serializePlan(plan.value, {
+        profileId: profileId.value || '',
+        styleSlot: Number(styleSlot.value) || 0,
+        brief: { idea: idea.value, sourceText: sourceText.value, sourceArticle: sourceArticle.value },
+      }))
+    } else {
+      localStorage.removeItem(PLAN_STORAGE_KEY)
+    }
+  } catch {
+    // stockage plein ou bloque : sans consequence
+  }
+}
 function schedulePlanSave() {
   if (!import.meta.client) return
   clearTimeout(planSaveTimer)
-  planSaveTimer = setTimeout(() => {
-    try {
-      if (plan.value) localStorage.setItem(PLAN_STORAGE_KEY, serializePlan(plan.value, { profileId: profileId.value || '', styleSlot: Number(styleSlot.value) || 0 }))
-      else localStorage.removeItem(PLAN_STORAGE_KEY)
-    } catch {
-      // stockage plein ou bloque : sans consequence
-    }
-  }, 500)
+  planSaveTimer = setTimeout(savePlanNow, 500)
 }
+// Rechargement ou fermeture juste apres une frappe : la sauvegarde en attente est ecrite tout de suite.
+function flushPlanSave() {
+  if (planSaveTimer) savePlanNow()
+}
+onMounted(() => window.addEventListener('pagehide', flushPlanSave))
+onBeforeUnmount(() => window.removeEventListener('pagehide', flushPlanSave))
 watch(plan, schedulePlanSave, { deep: true })
+watch([idea, sourceText, sourceArticle], () => { if (plan.value) schedulePlanSave() })
 watch(styleSlot, () => { if (plan.value && pendingStyleSlot === null) schedulePlanSave() })
 
 async function makePlan() {
@@ -793,6 +872,7 @@ async function makePlan() {
     if (!next) return
     planRestoredAt.value = 0
     plan.value = next
+    planBaseline = JSON.stringify(next)
   } catch (error) {
     planError.value = error?.data?.statusMessage || error?.statusMessage || 'Impossible de préparer le plan.'
   } finally {
@@ -816,7 +896,18 @@ async function revisePlan(instructionText) {
   }
 }
 
+const launching = ref(false)
 async function generate() {
+  if (launching.value) return
+  launching.value = true
+  try {
+    await launchGeneration()
+  } finally {
+    launching.value = false
+  }
+}
+
+async function launchGeneration() {
   if (profileId.value && newIllustrations.value > 0) {
     const max = (Math.round(newIllustrations.value * imageCost.value * 100) / 100).toFixed(2)
     const ok = await requestConfirmation({

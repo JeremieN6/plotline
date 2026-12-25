@@ -69,10 +69,13 @@ export function parseSavedPlan(raw, { profileId = '', now = Date.now() } = {}) {
   if (!plan || typeof plan !== 'object' || !Array.isArray(plan.scenes) || !plan.scenes.length) return null
   // DA choisie pour la video (0 = principale, 1 et 2 = options) : sans elle, le plan reviendrait sur la principale.
   const slot = Number(saved.styleSlot)
-  return { plan, savedAt: saved.savedAt, styleSlot: Number.isInteger(slot) && slot >= 0 && slot <= 2 ? slot : 0 }
+  // Le brief saisi (idee, texte source, article) accompagne le plan ; absent des anciennes sauvegardes.
+  const text = (value) => (typeof value === 'string' ? value : '')
+  const brief = { idea: text(saved.brief?.idea), sourceText: text(saved.brief?.sourceText), sourceArticle: text(saved.brief?.sourceArticle) }
+  return { plan, brief, savedAt: saved.savedAt, styleSlot: Number.isInteger(slot) && slot >= 0 && slot <= 2 ? slot : 0 }
 }
 
 /** Pur : sérialise le plan en cours pour le navigateur. */
-export function serializePlan(plan, { profileId = '', styleSlot = 0, now = Date.now() } = {}) {
-  return JSON.stringify({ profileId: String(profileId || ''), styleSlot: Number(styleSlot) || 0, savedAt: now, plan })
+export function serializePlan(plan, { profileId = '', styleSlot = 0, now = Date.now(), brief } = {}) {
+  return JSON.stringify({ profileId: String(profileId || ''), styleSlot: Number(styleSlot) || 0, savedAt: now, plan, brief })
 }

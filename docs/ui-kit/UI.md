@@ -80,6 +80,7 @@ Focus : `focus-visible:ring-[3px] ring-accent/20 border-accent` sur tous les con
 | `UiDatePopover` | `v-model` (ISO), `label`, `disabled` | Badge-bouton qui ouvre un sélecteur date + heure ; Échap et clic extérieur ferment. Format affiché : `app/utils/formatDate.js`. |
 | `UiMenu` | `items` ({key,label,danger?,disabled?,hint?,to?,separator?}), `label`, `align`, `trigger-class`, slot `trigger`, événement `select` | Menu d'actions (« ⋯ » par défaut). Flèches, Début, Fin, Échap, clic extérieur ; le focus revient au déclencheur. Le panneau est rendu dans `<body>` en position fixe (une carte en `overflow: hidden` ne peut pas le couper), placé sous le déclencheur et retourné vers le haut s'il manque de place ; un défilement ou un redimensionnement le ferme. Entrées ≥ 44 px, `danger` en rouge séparé par un filet. Une entrée `to` est un lien. `trigger-class` + slot `trigger` servent à la flèche d'un bouton scindé (« Publier ▾ »). |
 | `UiAssetThumb` | `url`, `kind`, `actions` ; événements `reimport`, `remove` | Vignette 4:5 d'une image. États : chargement (bloc qui pulse), prête, erreur (fond neutre, icône `image-off`, « Image introuvable », « Réimporter » / « Retirer » si `actions`). `alt=""` toujours (le nom est dans la légende, jamais de texte alternatif visible), `loading="lazy"`, source = miniature `<fichier>.thumb.webp` (320 px pour les illustrations) puis l'original si elle manque. `cover` pour photo et illustration, `contain` sur fond neutre pour maquette et logo. |
+| `UiHint` | `label`, slot | « ? » + libellé qui déplie une explication longue (syntaxe) : les textes d’écran restent à 2 lignes. |
 | `UiSectionNav` | `items: {key,label,status}[]`, `v-model:active` | États : ready, active, running, error, empty |
 
 ## Types, statuts et dates (calendrier, plan éditorial)
@@ -118,3 +119,32 @@ Focus : `focus-visible:ring-[3px] ring-accent/20 border-accent` sur tous les con
 - `UiAssetThumb` : voir le tableau des composants. Miniatures de 320 px créées à l'import et à la génération (`server/utils/mediaThumbnail.js`, dossier `faceless-assets/<profil>/illustrations/`).
 - `LibraryAssetGrid` (`app/components/library/AssetGrid.vue`) : grille partagée (dossier de la persona, panneau de choix d'image). Recherche, filtres par type avec compteurs (`UiToggleChips`, un seul actif), tri, 12 images puis « Voir 12 de plus », 6 colonnes dès 1280 px, 4 dès 768 px, 3 en dessous (`compact` : toujours 3). Carte : vignette, nom sur une ligne (titre complet au survol), badge de type neutre, icône importée / générée, badge « Doublon » si deux noms identiques. Mode `manage` : menu `⋯` (Renommer, Changer le type, Retirer) visible au survol et au focus ; `selectable` : case au survol et barre collante « N sélectionnées · Retirer » ; `pick` : un clic choisit (flèches du clavier dans la grille). « Retirer » est une suppression douce avec « Annuler » pendant 8 s (côté page).
 - `StudioAssetField` (champ image d'une scène : zone « Choisir une image » + « Importer », ou miniature 120 px + nom + « Changer » / « Retirer ») et `StudioAssetPickerDrawer` (panneau « Choisir une image », feuille du bas sous 640 px : onglets Bibliothèque avec « Récemment utilisées » et Importer avec dépôt PNG / JPG, nom, type ; l'image importée est choisie d'office). `StudioFacelessImagePicker` les assemble (un seul choix, ou plusieurs pour un défilé).
+
+## Parcours (2026-12-25)
+
+À respecter pour toute nouveauté qui touche un parcours.
+
+1. **Chaque champ a un propriétaire** : par vidéo, par profil (identité active) ou par session. Un champ de profil n’apparaît pas sur l’écran de création : résumé + « Modifier ».
+2. **Budget d’écran** : 1 action principale ; au plus 5 champs visibles hors zones repliées ; état initial en 1,5 écran à 1280×800 ; action principale visible sans défilement (collante si besoin).
+3. **Chemin nominal** : au plus 3 clics depuis l’entrée du format, 1 seul champ obligatoire. Ne jamais augmenter ce nombre sans arbitrage.
+4. **Toute nouveauté arrive avec une valeur par défaut** ; sinon elle est obligatoire et doit être arbitrée.
+5. **Pas de doublon** : une fonction existante se réutilise (même composant, autre emplacement).
+6. **Dépendances** : un champ conditionnel dépend d’un seul interrupteur.
+7. **Zones repliées** : 5 contrôles maximum.
+8. **Classer avant de coder** : réglage de profil, étape, action sur un objet existant ou page à part.
+9. **Textes d’aide** : 2 lignes maximum, le reste dans un `UiHint`.
+10. **Une même fonction, un même composant** (ex. `StudioFacelessInstructions`).
+
+### Fiche de nouveauté (à remplir avant de coder, dans la description de la PR)
+
+```
+Nouveauté : <nom>
+1. Type : réglage de profil | étape | action sur objet existant | page à part — pourquoi
+2. Propriétaire de la donnée : par vidéo | profil | session
+3. Valeur par défaut : <laquelle> | aucune (champ obligatoire, à arbitrer)
+4. Doublon avec : <fonction existante> | aucun
+5. Avant → après : champs visibles, clics du chemin nominal, hauteur initiale
+Verdict : OK | OK avec réserve | À arbitrer par Jérémie
+```
+
+On s’arrête et on demande pour : un budget dépassé, un nouveau champ obligatoire, une nouvelle étape ou un nouvel écran, un doublon inévitable, tout ajout au chemin nominal. Il n’y a pas encore de contrôle automatique : il ne devra jamais tourner sur la base de production.

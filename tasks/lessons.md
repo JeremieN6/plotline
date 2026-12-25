@@ -463,3 +463,8 @@ En ajoutant l avatar « aucun », j ai fait ramener « pack » a « aucun » qua
 
 - **Erreur** : l'ouverture (`joinOpeningWords`) collait « : ; ! ? » a leur mot, mais pas la virgule ni le point. Un mot en surbrillance suivi d'une virgule (« **clients**, pas ») devenait « clients , » : le texte est decoupe en mots et le signe tombe seul au milieu. Les tests passaient, je n'avais utilise que des phrases d'essai.
 - **Regle** : avant de valider des textes que l'utilisateur va publier, les RENDRE tels quels (script gratuit, vraie DA) et regarder l'image ; un test avec des phrases inventees ne couvre pas la ponctuation reelle. Le meme defaut reste dans les scenes hors ouverture (jointure par espace de chaque modele) : en attendant, ecrire les textes d'ecran sans ponctuation juste apres un mot surligne.
+
+## 2026-12-25 : un etat par element de liste ne se range pas par numero
+
+- Erreur : les apercus de scene etaient ranges par index ; apres une revision du plan par Claude (nouvel objet, memes index), l ancien apercu restait affiche sous la nouvelle scene. Les remises a zero manuelles (monter, supprimer) avaient oublie ce cas.
+- Regle : rattacher un etat d interface a l objet de l element (cle stable), pas a sa position ; et tester le remplacement complet de la liste, pas seulement les deplacements.
