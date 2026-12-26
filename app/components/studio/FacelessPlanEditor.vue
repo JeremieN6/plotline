@@ -14,7 +14,8 @@
       <div class="text-xs text-ui-ink-muted">
         <p class="flex flex-wrap items-center gap-x-3">
           <span class="min-w-0 break-words">{{ context }}</span>
-          <button type="button" class="min-h-11 rounded-ui-ctl font-semibold text-ui-accent hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20" @click="emit('settings')">Modifier</button>
+          <button type="button" class="min-h-11 rounded-ui-ctl font-semibold text-ui-accent hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20" @click="emit('settings')">Modifier le style</button>
+          <button type="button" class="min-h-11 rounded-ui-ctl font-semibold text-ui-accent hover:underline focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20" @click="emit('idea')">Revoir l’idée</button>
         </p>
         <p>Rien n’est dépensé tant que tu ne génères pas.</p>
       </div>
@@ -421,7 +422,7 @@ const props = defineProps({
   // Rappel affiche sous la barre d actions (idee, DA, duree).
   context: { type: String, default: '' },
 })
-const emit = defineEmits(['update:modelValue', 'revise', 'generate', 'discard', 'imported', 'settings', 'advice'])
+const emit = defineEmits(['update:modelValue', 'revise', 'generate', 'discard', 'imported', 'settings', 'idea', 'advice'])
 const { pushToast } = useUiFeedback()
 
 const plan = computed(() => props.modelValue)
