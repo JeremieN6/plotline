@@ -216,7 +216,7 @@
 
           <div class="space-y-4">
             <div v-if="polling" class="space-y-2" role="status">
-              <UiProgress :value="progressValue" :max="100" :label="pollingLabel" />
+              <UiProgress :value="progressValue" :max="100" />
               <p class="text-xs text-ui-ink-muted">{{ pollingLabel }} ({{ elapsedLabel }}) Tu peux quitter la page : la vidéo arrive dans Mes créations.</p>
             </div>
             <UiAlert v-if="lastFailure" title="Échec">{{ lastFailure }}</UiAlert>
