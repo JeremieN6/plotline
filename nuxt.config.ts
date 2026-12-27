@@ -33,6 +33,19 @@ export default defineNuxtConfig({
   app: {
     head: {
       titleTemplate: (titleChunk) => titleChunk || 'Plotline',
+      // Application installable (PWA). Volontairement SANS service worker : aucun cache, donc jamais
+      // d ancienne version affichee apres un deploiement. Logo et icones : sources dans docs/brand/.
+      link: [
+        { rel: 'manifest', href: '/manifest.webmanifest' },
+        { rel: 'icon', type: 'image/png', sizes: '48x48', href: '/icons/favicon-48.png' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/icons/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/icons/apple-touch-icon.png' },
+      ],
+      meta: [
+        { name: 'theme-color', content: '#F7F6F3' },
+        { name: 'apple-mobile-web-app-title', content: 'Plotline' },
+        { name: 'mobile-web-app-capable', content: 'yes' },
+      ],
     },
   },
   modules: ['@nuxtjs/tailwindcss', '@nuxt/icon'],
