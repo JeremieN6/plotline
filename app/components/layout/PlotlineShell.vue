@@ -7,9 +7,7 @@
             <Icon name="lucide:menu" class="h-5 w-5" />
           </UiIconButton>
 
-          <div class="flex h-9 w-9 items-center justify-center rounded-ui-ctl bg-ui-accent font-ui text-sm font-bold text-white">
-            P
-          </div>
+          <img src="/icons/logo.svg" alt="Plotline" width="36" height="36" class="h-9 w-9">
         </div>
       </header>
 
@@ -28,9 +26,7 @@
         <div class="flex h-full flex-col px-3 py-4">
           <div class="mb-5 flex items-center justify-between gap-3 px-1" :class="rail ? 'lg:justify-center' : ''">
             <div class="flex items-center gap-3">
-              <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-ui-ctl bg-ui-accent text-sm font-bold text-white">
-                P
-              </div>
+              <img src="/icons/logo.svg" alt="Plotline" width="40" height="40" class="h-10 w-10 shrink-0">
               <div :class="labelClass">
                 <p class="text-base font-semibold tracking-tight text-ui-ink">Plotline</p>
                 <p class="text-xs text-ui-ink-muted">Back office</p>
