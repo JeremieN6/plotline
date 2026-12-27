@@ -29,7 +29,7 @@ export default defineEventHandler(async (event) => {
 
   const content = await prisma.generatedContent.findFirst({
     where: { id, influencer: { userId: user.id } },
-    select: { id: true, status: true, imageUrl: true, errorMessage: true },
+    select: { id: true, status: true, imageUrl: true, errorMessage: true, caption: true },
   });
   if (!content) {
     return sendError(event, createError({ statusCode: 404, statusMessage: 'Contenu introuvable' }));
@@ -45,6 +45,8 @@ export default defineEventHandler(async (event) => {
     imageUrl: content.imageUrl || null,
     errorMessage: publicErrorMessage(content.errorMessage),
     retouchable,
+    title: retouchable ? String(spec.plan.title || '') : '',
+    caption: content.caption || '',
     canRetouchNow: retouchable && content.status === 'PENDING',
     idea: retouchable ? spec.idea || '' : '',
     sourceArticle: retouchable ? String(spec.sourceArticle || '') : '',

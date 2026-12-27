@@ -1,5 +1,7 @@
 import { requireFacelessUser } from '../../utils/facelessApi.js';
 import { renderScenePreview } from '../../utils/facelessPreview.js';
+import { findActiveFacelessSpec } from '../../utils/facelessContent.js';
+import { isFacelessRenderSpec, mergePackEntries, styleFromSpec } from '../../utils/facelessVideoJob.js';
 import { defaultFacelessStyle, pickStyleSlot, readyIllustrations, readyPackEntries } from '../../utils/facelessStyle.js';
 import { loadPersonaStyle } from '../../utils/facelessStyleStore.js';
 
@@ -18,13 +20,33 @@ export default defineEventHandler(async (event) => {
   }
 
   let style = defaultFacelessStyle();
+  let packEntries = null;
+  let illustrations = {};
   const profileId = String(body?.profileId || '').trim();
-  if (profileId) {
+  const contentId = String(body?.contentId || '').trim();
+  let prisma = null;
+  if (profileId || contentId) {
     const prismaModule = await import('../../utils/prisma.js');
-    const prisma = prismaModule?.prisma || prismaModule?.default?.prisma;
+    prisma = prismaModule?.prisma || prismaModule?.default?.prisma;
+  }
+  if (profileId) {
     const loaded = await loadPersonaStyle(prisma, profileId, user.id, { withPersonality: false });
     if (!loaded) return sendError(event, createError({ statusCode: 404, statusMessage: 'Profil introuvable' }));
     style = pickStyleSlot(loaded.style, body?.styleSlot);
+    packEntries = readyPackEntries(style);
+    illustrations = readyIllustrations(style);
+  }
+  // Video deja faite : sa DA figee et ses images, completees par ce qui a ete ajoute au dossier depuis.
+  if (contentId) {
+    const content = await prisma.generatedContent.findFirst({ where: { id: contentId, influencer: { userId: user.id } }, select: { id: true, imageUrl: true } });
+    if (!content) return sendError(event, createError({ statusCode: 404, statusMessage: 'Contenu introuvable' }));
+    const spec = await findActiveFacelessSpec(prisma, content);
+    if (isFacelessRenderSpec(spec)) {
+      const frozen = styleFromSpec(spec);
+      style = frozen.style;
+      packEntries = mergePackEntries(frozen.packEntries, packEntries);
+      illustrations = { ...illustrations, ...(spec.illustrationEntries || {}) };
+    }
   }
 
   try {
@@ -36,8 +58,8 @@ export default defineEventHandler(async (event) => {
       // Seule la premiere scene du plan prend le dessin d ouverture de la video.
       opening: body?.opening === true,
       noOpening: body?.noOpening === true,
-      packEntries: readyPackEntries(style),
-      illustrations: profileId ? readyIllustrations(style) : {},
+      packEntries: packEntries || readyPackEntries(style),
+      illustrations,
     });
     return { image: `data:image/jpeg;base64,${jpeg.toString('base64')}`, missing };
   } catch (error) {

@@ -1,5 +1,5 @@
 <template>
-  <section class="font-ui" :class="mode === 'edit' ? 'space-y-4 rounded-ui-card border border-ui-line bg-ui-surface p-4' : 'space-y-4'" :aria-label="mode === 'edit' ? 'Plan de la vidéo' : 'Plan à relire'">
+  <section class="space-y-4 font-ui" :aria-label="mode === 'edit' ? 'Plan de la vidéo' : 'Plan à relire'">
     <!-- Barre d actions : toujours visible pendant la relecture, avec le seul bouton principal de l ecran. -->
     <template v-if="mode !== 'edit'">
       <div class="sticky top-16 z-20 flex flex-wrap items-center justify-between gap-3 rounded-ui-card border border-ui-line bg-ui-surface px-4 py-3 shadow-sm lg:top-2">
@@ -20,10 +20,7 @@
         <p>Rien n’est dépensé tant que tu ne génères pas.</p>
       </div>
     </template>
-    <header v-else>
-      <p class="text-xs font-semibold text-ui-accent">Plan de la vidéo</p>
-      <p class="mt-1 text-xs leading-5 text-ui-ink-muted">{{ lockSpoken ? 'Ta voix est ton enregistrement : le texte dit est verrouillé.' : 'Si le texte dit ne change pas, la même voix est réutilisée.' }}</p>
-    </header>
+    <p v-else-if="lockSpoken" class="text-xs leading-5 text-ui-ink-muted">Ta voix est ton enregistrement : le texte dit est verrouillé.</p>
 
     <slot name="alerts" />
 
@@ -34,7 +31,7 @@
       <template v-else>Tu ne peux plus ajouter de scène. Pour en ajouter une, fusionne deux scènes existantes.</template>
     </UiAlert>
 
-    <div :class="mode === 'edit' ? 'space-y-4' : 'grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]'">
+    <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5" :class="mode === 'edit' ? 'xl:grid-cols-[minmax(240px,300px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]'">
       <div class="space-y-3">
         <ol class="space-y-2" aria-label="Scènes">
           <li
@@ -353,7 +350,7 @@
         </UiDisclosure>
         </template>
 
-        <div v-if="mode !== 'edit'" class="space-y-3 border-t border-ui-line-soft pt-3">
+        <div v-if="mode !== 'edit' || contentId" class="space-y-3 border-t border-ui-line-soft pt-3">
           <UiButton variant="secondary" size="sm" :loading="preview?.loading" @click="showPreview(scene)">
             {{ preview?.loading ? 'Aperçu en cours…' : 'Aperçu de cette scène' }}
           </UiButton>
@@ -382,10 +379,10 @@
 
     <footer v-if="mode === 'edit'" class="flex flex-wrap items-center gap-3 border-t border-ui-line-soft pt-3">
       <UiButton variant="primary" :loading="generating" :disabled="totalWords === 0" @click="emit('generate')">
-        {{ generating ? 'Montage en cours…' : 'Créer la nouvelle version' }}
+        {{ generating ? 'Montage en cours…' : 'Créer la version retouchée' }}
       </UiButton>
-      <UiButton variant="ghost" size="sm" :disabled="generating" @click="emit('discard')">Fermer sans enregistrer</UiButton>
-      <p class="text-xs text-ui-ink-muted">{{ summaryLine }}</p>
+      <UiButton variant="ghost" size="sm" :disabled="generating" @click="emit('discard')">Annuler mes changements</UiButton>
+      <p class="basis-full text-xs text-ui-ink-muted">{{ lockSpoken ? summaryLine : `${summaryLine}. Si le texte ne change pas, la même voix est réutilisée.` }}</p>
     </footer>
   </section>
 </template>
@@ -403,6 +400,8 @@ const props = defineProps({
   template: { type: String, default: 'classic' },
   // Persona dont le dossier fournit les images d'une scene Photo ; sans persona, pas de selecteur.
   profileId: { type: String, default: '' },
+  // Video deja faite : l apercu reprend la DA figee dans sa version.
+  contentId: { type: String, default: '' },
   // DA choisie pour cette video (0 = principale, 1 et 2 = options) : l apercu d une scene la reprend.
   styleSlot: { type: Number, default: 0 },
   illustrations: { type: Array, default: () => [] },
@@ -446,7 +445,7 @@ function sceneKey(row) {
 function select(position) {
   selected.value = position
   // Sur petit ecran l editeur est sous la liste : on y descend.
-  if (import.meta.client && window.innerWidth < 1024) {
+  if (import.meta.client && window.innerWidth < (props.mode === 'edit' ? 1280 : 1024)) {
     nextTick(() => document.getElementById(`plan-editor-${uid}`)?.scrollIntoView({ block: 'start' }))
   }
 }
@@ -650,7 +649,7 @@ async function showPreview(target) {
   try {
     const result = await $fetch('/api/faceless/scene-preview', {
       method: 'POST',
-      body: { scene: JSON.parse(JSON.stringify(target)), opening, noOpening: plan.value.opening === false || undefined, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
+      body: { scene: JSON.parse(JSON.stringify(target)), contentId: props.contentId || undefined, opening, noOpening: plan.value.opening === false || undefined, profileId: props.profileId || undefined, styleSlot: props.styleSlot > 0 ? props.styleSlot : undefined },
     })
     previews.value = { ...previews.value, [key]: { image: result.image, missing: result.missing } }
   } catch (error) {
