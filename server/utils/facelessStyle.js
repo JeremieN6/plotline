@@ -16,6 +16,7 @@ import {
 import { resolveScreen } from './facelessDevice.js';
 import { DEFAULT_FACELESS_VOICE_ID, findFacelessVoice } from '../data/facelessCatalog.js';
 import { normalizeReelSettings } from './facelessReelSettings.js';
+import { normalizeCreateDefaults } from './facelessCreateDefaults.js';
 import { ILLUSTRATION_KINDS, ILLUSTRATION_SOURCES, MAX_ILLUSTRATIONS, MAX_ILLUSTRATION_PROMPT } from '../data/facelessIllustrations.js';
 
 /**
@@ -204,6 +205,8 @@ export function normalizeFacelessStyle(raw, { keepPack = false } = {}) {
     alternates: keepPack ? normalizeAlternates(input.alternates) : [],
     // Reglage des Reels du calendrier (DA principale seulement, ecrit par le serveur : jamais pris d une DA en option).
     reelSettings: normalizeReelSettings(keepPack ? input.reelSettings : null),
+    // Défauts de l'écran « Créer » (DA principale seulement, écrits par le serveur).
+    createDefaults: normalizeCreateDefaults(keepPack ? input.createDefaults : null),
   };
 
   // Un pack choisi mais vide (lecture en base, ou le pack est connu) ne dessinerait aucun avatar : on ne dessine rien
@@ -265,6 +268,7 @@ export function mergeClientStyle(existingStyle, clientStyle) {
   next.illustrations = existingStyle?.illustrations || [];
   next.alternates = existingStyle?.alternates || [];
   next.reelSettings = normalizeReelSettings(existingStyle?.reelSettings);
+  next.createDefaults = normalizeCreateDefaults(existingStyle?.createDefaults);
   // Le client ne peut choisir "pack" que s il existe des images en base ; sinon : aucun avatar.
   const packReady = Boolean(pack && Object.values(pack.entries).some((e) => e.url));
   if (next.avatar.kind === 'pack') next.avatar.kind = packReady ? 'pack' : 'none';
