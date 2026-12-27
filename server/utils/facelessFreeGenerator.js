@@ -15,7 +15,7 @@ const MAX_FIX_PASSES = 2;
 const WORDS_PER_SECOND = 2.5;
 
 // Choix propose sous la case : le navigateur envoie la cle, jamais un identifiant de modele.
-const FREE_MODELS = { sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-5' };
+const FREE_MODELS = { sonnet: 'claude-sonnet-5-6', opus: 'claude-opus-5-6' };
 export const resolveFreeModel = (key) => (Object.hasOwn(FREE_MODELS, key) ? FREE_MODELS[key] : facelessPlanModel());
 
 function poseLines(packEntries) {

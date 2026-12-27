@@ -102,11 +102,11 @@ test('une retouche ne change que les ecrans renvoyes', async () => {
 
 test('le modele choisi est celui envoye a Claude, jamais un identifiant libre', async () => {
   assert.equal(resolveFreeModel('sonnet'), 'claude-sonnet-5-6');
-  assert.equal(resolveFreeModel('opus'), 'claude-opus-5-5');
+  assert.equal(resolveFreeModel('opus'), 'claude-opus-5-6');
   assert.equal(resolveFreeModel('claude-autre'), resolveFreeModel(undefined));
   let asked = '';
   await generateFreePlan({ idea: 'quota', style, packEntries, model: 'opus', createMessage: async (request) => { asked = request.model; return reply(REPLY); }, check: async (pages) => pages.map(() => []) });
-  assert.equal(asked, 'claude-opus-5-5');
+  assert.equal(asked, 'claude-opus-5-6');
 });
 
 test('un element marque data-at est cale sur le mot dit', () => {
