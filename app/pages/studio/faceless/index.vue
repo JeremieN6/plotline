@@ -206,11 +206,11 @@
       </UiCard>
     </div>
 
-    <!-- ---- Page Vidéo : en génération, puis résultat et retouches ---- -->
+    <!-- ---- Page Vidéo : le lecteur à gauche, les retouches en trois onglets à droite ---- -->
     <div v-else class="mt-6 space-y-4">
       <UiButton variant="secondary" size="sm" @click="newVideo">{{ lastFailure && !videoUrl ? 'Revenir à mon idée' : 'Nouvelle vidéo' }}</UiButton>
 
-      <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
         <UiCard class="lg:sticky lg:top-4">
           <template #title>{{ polling && !videoUrl ? 'En génération' : 'Résultat' }}</template>
 
@@ -222,108 +222,91 @@
             <UiAlert v-if="lastFailure" title="Échec">{{ lastFailure }}</UiAlert>
 
             <div v-if="videoUrl" class="space-y-3">
-              <video :key="videoUrl" :src="videoUrl" controls playsinline class="max-h-[70vh] w-full rounded-ui-card border border-ui-line bg-black" />
-              <NuxtLink to="/content" class="inline-block text-sm font-semibold text-ui-accent hover:underline">Voir dans Mes créations →</NuxtLink>
+              <video :key="videoUrl" :src="videoUrl" controls playsinline class="max-h-[60vh] w-full rounded-ui-card border border-ui-line bg-black" />
+              <div v-if="info?.title || info?.caption" class="space-y-1">
+                <p v-if="info.title" class="break-words text-sm font-semibold text-ui-ink">{{ info.title }}</p>
+                <p v-if="info.caption" class="line-clamp-4 whitespace-pre-line break-words text-xs text-ui-ink-2">{{ info.caption }}</p>
+              </div>
+              <p v-if="info?.idea" class="line-clamp-3 break-words text-xs text-ui-ink-muted">Brief : {{ info.idea }}</p>
+              <NuxtLink to="/content" class="inline-block text-sm font-semibold text-ui-accent hover:underline">Ouvrir dans Mes créations →</NuxtLink>
             </div>
             <UiEmptyState v-else-if="!polling && !lastFailure" title="Pas de vidéo" text="Cette vidéo n’a pas été trouvée." />
           </div>
         </UiCard>
 
         <UiCard v-if="info && videoUrl && !polling">
-          <template #title>Retouches</template>
+          <div v-if="info.retouchable" class="space-y-4">
+            <UiSegmented v-model="retouchTab" label="Retoucher la vidéo" :options="RETOUCH_TABS" class="max-w-md" />
+            <p v-if="!info.canRetouchNow" class="text-xs text-ui-ink-2">Seule une vidéo « en attente » peut être retouchée.</p>
 
-          <div v-if="info.retouchable" class="space-y-3">
-            <UiDisclosure v-if="info.script?.length" title="Script de la vidéo" :hint="`${info.script.length} scènes`">
-              <div class="space-y-2 rounded-ui-ctl bg-ui-subtle p-3 text-sm leading-relaxed text-ui-ink-2">
-                <p v-if="info.idea" class="text-xs text-ui-ink-muted">Brief : {{ info.idea }}</p>
+            <!-- Consignes -->
+            <div v-if="retouchTab === 'consignes'" class="space-y-3">
+              <StudioFacelessInstructions
+                v-model="instruction"
+                primary
+                :suggestions="RETOUCH_SUGGESTIONS"
+                placeholder="Ex. : l’intro a trop de texte, coupe-la en deux écrans."
+                submit-label="Créer la version retouchée"
+                loading-label="Envoi…"
+                :disabled="!info.canRetouchNow || rememberTooLong"
+                @submit="retouch"
+              >
+                <template #options>
+                  <div v-if="info.personaId">
+                    <UiSwitch v-model="rememberRule" label="Garder cette consigne pour les prochaines vidéos de cette persona" />
+                    <p v-if="rememberRule" class="text-xs" :class="rememberTooLong ? 'text-ui-danger-ink' : 'text-ui-ink-muted'">
+                      Règle générale et courte seulement ({{ REMEMBER_MAX }} caractères max) : elle sera appliquée à toutes les prochaines vidéos.
+                      <template v-if="rememberTooLong"> Ta consigne en fait {{ instruction.length }} : décoche la case.</template>
+                    </p>
+                  </div>
+                </template>
+              </StudioFacelessInstructions>
+              <p class="text-xs text-ui-ink-muted">Si le texte ne change pas, la même voix est réutilisée.</p>
+              <div v-if="info.retouches?.length" class="text-xs text-ui-ink-muted">
+                <p class="font-semibold text-ui-ink-2">Retouches déjà appliquées</p>
+                <ol class="mt-1 list-decimal space-y-1 pl-4">
+                  <li v-for="(item, index) in info.retouches" :key="index">{{ item }}</li>
+                </ol>
+              </div>
+            </div>
+
+            <!-- Scènes -->
+            <div v-else-if="retouchTab === 'scenes'">
+              <StudioFacelessPlanEditor
+                v-if="editPlan && info.canRetouchNow"
+                v-model="editPlan"
+                mode="edit"
+                :content-id="contentId"
+                :lock-spoken="Boolean(info.ownVoice)"
+                :template="info.template || 'classic'"
+                :clone="Boolean(info.cloneVoice)"
+                :audio-tags="options?.audioTags || []"
+                :transition-options="options?.slideshowTransitions || []"
+                :display-options="options?.slideshowDisplays || []"
+                :logo-options="options?.libraryLogos || []"
+                :sfx-options="options?.sfx || []"
+                :profile-id="info.personaId || ''"
+                :illustrations="editIllustrations"
+                :generating="savingPlanEdit"
+                @generate="applyPlanEdit"
+                @discard="openPlanEdit"
+              />
+              <div v-else-if="info.script?.length" class="space-y-2 rounded-ui-ctl bg-ui-subtle p-3 text-sm leading-relaxed text-ui-ink-2">
                 <p v-for="(line, index) in info.script" :key="index">{{ line }}</p>
               </div>
-            </UiDisclosure>
+              <p v-else class="text-xs text-ui-ink-muted">Les scènes de cette vidéo ne sont pas enregistrées.</p>
+            </div>
 
-            <UiDisclosure v-if="info.plan" title="Modifier le plan directement">
-              <div class="space-y-3 pt-2">
-                <UiButton v-if="!editPlan" variant="secondary" :disabled="!info.canRetouchNow" @click="openPlanEdit">Ouvrir les scènes</UiButton>
-                <p v-if="!editPlan" class="text-xs text-ui-ink-muted">
-                  Retrouve les scènes exactes de cette version et change seulement ce que tu veux (un mot, un titre…), sans repasser par Claude.
-                </p>
-                <StudioFacelessPlanEditor
-                  v-else
-                  v-model="editPlan"
-                  mode="edit"
-                  :lock-spoken="Boolean(info.ownVoice)"
-                  :template="info.template || 'classic'"
-                  :clone="Boolean(info.cloneVoice)"
-                  :audio-tags="options?.audioTags || []"
-                  :transition-options="options?.slideshowTransitions || []"
-                  :display-options="options?.slideshowDisplays || []"
-                  :logo-options="options?.libraryLogos || []"
-                  :sfx-options="options?.sfx || []"
-                  :profile-id="info.personaId || ''"
-                  :illustrations="editIllustrations"
-                  :generating="savingPlanEdit"
-                  @generate="applyPlanEdit"
-                  @discard="editPlan = null"
-                />
-              </div>
-            </UiDisclosure>
-
-            <UiDisclosure v-if="info.daChoices?.length" title="Changer de DA">
-              <UiField
-                label="Nouvelle DA"
-                for-id="faceless-restyle"
-                :hint="`DA actuelle : ${info.daName || 'inconnue'}. Même script et même voix : aucun crédit ElevenLabs ni Claude. Chaque DA dessine les scènes à sa façon : relis la nouvelle version avant de publier.`"
-              >
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div class="min-w-0 flex-1">
-                    <UiSelect id="faceless-restyle" v-model="restyleChoice" :options="restyleOptions" />
-                  </div>
-                  <UiButton variant="secondary" :disabled="!restyleChoice || !info.canRetouchNow" @click="applyRestyle">Remonter avec cette DA</UiButton>
-                </div>
-                <div class="mt-3">
-                  <UiSelect id="faceless-restyle-screen" v-model="restyleScreen" :options="restyleScreenOptions" aria-label="Écran de la vidéo" />
-                  <p class="mt-1.5 text-xs text-ui-ink-muted">« Comme la DA » reprend l’écran de la DA choisie. Un écran ajouté ici entoure toutes les scènes.</p>
-                </div>
+            <!-- Style -->
+            <div v-else class="max-w-md space-y-4">
+              <UiField label="Nouvelle DA" for-id="faceless-restyle" :hint="`DA actuelle : ${info.daName || 'inconnue'}.`">
+                <UiSelect id="faceless-restyle" v-model="restyleChoice" :options="restyleOptions" />
               </UiField>
-            </UiDisclosure>
-
-            <UiField
-              label="Retoucher"
-              for-id="faceless-retouch"
-              hint="Dis ce qui ne va pas, comme à un monteur. Si le texte dit ne change pas, la même voix est réutilisée."
-            >
-              <UiTextarea
-                id="faceless-retouch"
-                v-model="instruction"
-                :rows="3"
-                :maxlength="1000"
-                placeholder="Ex. : l’intro a trop de texte, coupe-la en deux écrans. Garde l’avatar qui sourit pendant toute la phrase sur la communauté."
-              />
-              <UiDisclosure title="Exemples de retouches">
-                <div class="flex flex-wrap gap-2 pt-1">
-                  <button
-                    v-for="suggestion in RETOUCH_SUGGESTIONS"
-                    :key="suggestion"
-                    type="button"
-                    class="rounded-full border border-ui-line-input bg-ui-surface px-3 py-1.5 text-xs text-ui-ink-2 transition-colors hover:bg-ui-subtle focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ui-accent/20"
-                    @click="instruction = suggestion"
-                  >
-                    {{ suggestion }}
-                  </button>
-                </div>
-              </UiDisclosure>
-            </UiField>
-            <UiSwitch v-if="info.personaId" v-model="rememberRule" label="Retenir pour les prochaines vidéos" />
-            <p v-if="info.personaId && rememberRule" class="text-xs" :class="instruction.length > REMEMBER_MAX ? 'text-ui-danger-ink' : 'text-ui-ink-muted'">
-              À cocher seulement pour une règle générale et courte ({{ REMEMBER_MAX }} caractères max, ex. « Mets toujours… »), pas pour des corrections propres à cette vidéo : la consigne est copiée telle quelle dans la DA et appliquée à TOUTES les prochaines vidéos.
-              <template v-if="instruction.length > REMEMBER_MAX"> Ta consigne fait {{ instruction.length }} caractères : décoche la case.</template>
-            </p>
-            <UiButton variant="primary" :disabled="!instruction.trim() || !info.canRetouchNow || (rememberRule && instruction.length > REMEMBER_MAX)" @click="retouch">Créer la version retouchée</UiButton>
-            <p v-if="!info.canRetouchNow" class="text-xs text-ui-ink-muted">Seule une vidéo « en attente » peut être retouchée.</p>
-            <div v-if="info.retouches?.length" class="text-xs text-ui-ink-muted">
-              <p class="font-semibold text-ui-ink-2">Retouches déjà appliquées</p>
-              <ol class="mt-1 list-decimal space-y-1 pl-4">
-                <li v-for="(item, index) in info.retouches" :key="index">{{ item }}</li>
-              </ol>
+              <UiField label="Écran" for-id="faceless-restyle-screen" hint="Un écran ajouté ici entoure toutes les scènes.">
+                <UiSelect id="faceless-restyle-screen" v-model="restyleScreen" :options="restyleScreenOptions" />
+              </UiField>
+              <UiButton variant="primary" :disabled="!restyleChoice || !info.canRetouchNow" @click="applyRestyle">Remonter avec cette DA</UiButton>
+              <p class="text-xs text-ui-ink-muted">Même script et même voix : aucun crédit dépensé.</p>
             </div>
           </div>
           <p v-else class="text-xs text-ui-ink-muted">
@@ -429,10 +412,16 @@ const router = useRouter()
 
 // Consignes types (inspirees des allers-retours du tuto) : un clic les place dans la zone de retouche.
 const RETOUCH_SUGGESTIONS = [
-  'L intro a trop de texte : coupe-la en deux écrans.',
-  'Laisse chaque carte un peu plus longtemps à l écran.',
-  'Varie davantage les expressions de l avatar.',
-  'Rends l appel à l action final plus percutant.',
+  'L’intro a trop de texte : coupe-la en deux écrans.',
+  'Laisse chaque carte un peu plus longtemps à l’écran.',
+  'Varie davantage les expressions de l’avatar.',
+  'Rends l’appel à l’action final plus percutant.',
+]
+
+const RETOUCH_TABS = [
+  { value: 'consignes', label: 'Consignes' },
+  { value: 'scenes', label: 'Scènes' },
+  { value: 'style', label: 'Style' },
 ]
 
 // Voix : synthetique (ElevenLabs, script ecrit par Claude) ou celle de l utilisateur (enregistrement).
@@ -506,6 +495,8 @@ const rememberRule = ref(false)
 const REMEMBER_MAX = 160
 const errorMessage = ref('')
 const instruction = ref('')
+const retouchTab = ref('consignes')
+const rememberTooLong = computed(() => rememberRule.value && instruction.value.length > REMEMBER_MAX)
 const contentId = ref(String(route.query.content || ''))
 const videoUrl = ref('')
 const lastFailure = ref('')
@@ -794,6 +785,7 @@ async function checkStatus(id) {
       pushToast({ title: 'Échec', message: lastFailure.value, tone: 'error' })
     } else {
       instruction.value = ''
+      editPlan.value = null
       pushToast({ title: 'Vidéo prête !', message: 'Elle est aussi dans Mes créations.', tone: 'success' })
     }
     if (status.imageUrl) videoUrl.value = status.imageUrl
@@ -1144,7 +1136,6 @@ async function applyPlanEdit() {
       method: 'POST',
       body: { plan: editPlan.value },
     })
-    editPlan.value = null
     startPolling(contentId.value, 'retouch')
   } catch (error) {
     lastFailure.value = error?.data?.statusMessage || error?.statusMessage || 'Impossible de lancer la modification.'
@@ -1152,6 +1143,11 @@ async function applyPlanEdit() {
     savingPlanEdit.value = false
   }
 }
+
+// L onglet Scenes s ouvre sur les scenes de la version active.
+watch([retouchTab, info], () => {
+  if (retouchTab.value === 'scenes' && info.value?.canRetouchNow && !editPlan.value) openPlanEdit()
+})
 
 // Changer de DA : meme plan et meme voix, seul le montage est refait.
 const restyleChoice = ref('')
@@ -1171,7 +1167,6 @@ async function applyRestyle() {
       method: 'POST',
       body: { da: restyleChoice.value, screen: restyleScreen.value },
     })
-    editPlan.value = null
     restyleChoice.value = ''
     startPolling(contentId.value, 'restyle')
   } catch (error) {
@@ -1204,6 +1199,7 @@ function resetVideo() {
   editPlan.value = null
   instruction.value = ''
   rememberRule.value = false
+  retouchTab.value = 'consignes'
 }
 
 // Une video deja la (Mes créations, rechargement) : on reprend son etat.

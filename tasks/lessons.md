@@ -468,3 +468,8 @@ En ajoutant l avatar « aucun », j ai fait ramener « pack » a « aucun » qua
 
 - Erreur : les apercus de scene etaient ranges par index ; apres une revision du plan par Claude (nouvel objet, memes index), l ancien apercu restait affiche sous la nouvelle scene. Les remises a zero manuelles (monter, supprimer) avaient oublie ce cas.
 - Regle : rattacher un etat d interface a l objet de l element (cle stable), pas a sa position ; et tester le remplacement complet de la liste, pas seulement les deplacements.
+
+## Serveur d essai Nuxt : verrou laisse par un serveur arrete (2026-12-27)
+
+- Arreter une tache de fond `nuxt dev` peut laisser son verrou : le demarrage suivant echoue avec « Another Nuxt dev server is already running » alors qu aucun processus ne tourne.
+- Apres un echec de demarrage, lire le journal AVANT de relancer (ne jamais jeter la sortie vers /dev/null). Verifier qu aucun processus ne tourne, puis relancer avec `NUXT_IGNORE_LOCK=1`.
