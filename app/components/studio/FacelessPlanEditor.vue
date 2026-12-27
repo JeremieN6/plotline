@@ -377,7 +377,7 @@
       @update:model-value="plan.opening = $event"
     />
 
-    <footer v-if="mode === 'edit'" class="flex flex-wrap items-center gap-3 border-t border-ui-line-soft pt-3">
+    <footer v-if="mode === 'edit'" class="flex lg:sticky lg:bottom-0 lg:z-10 flex-wrap items-center gap-3 border-t border-ui-line-soft bg-ui-surface py-3">
       <UiButton variant="primary" :loading="generating" :disabled="totalWords === 0" @click="emit('generate')">
         {{ generating ? 'Montage en cours…' : 'Créer la version retouchée' }}
       </UiButton>

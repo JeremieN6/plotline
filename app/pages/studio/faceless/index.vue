@@ -412,10 +412,10 @@ const router = useRouter()
 
 // Consignes types (inspirees des allers-retours du tuto) : un clic les place dans la zone de retouche.
 const RETOUCH_SUGGESTIONS = [
-  'L intro a trop de texte : coupe-la en deux écrans.',
-  'Laisse chaque carte un peu plus longtemps à l écran.',
-  'Varie davantage les expressions de l avatar.',
-  'Rends l appel à l action final plus percutant.',
+  'L’intro a trop de texte : coupe-la en deux écrans.',
+  'Laisse chaque carte un peu plus longtemps à l’écran.',
+  'Varie davantage les expressions de l’avatar.',
+  'Rends l’appel à l’action final plus percutant.',
 ]
 
 const RETOUCH_TABS = [
