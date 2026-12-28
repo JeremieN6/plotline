@@ -270,14 +270,16 @@ test('plan visage : voix off par defaut, parle et modele sont gardes, valeurs in
   assert.equal(plan.segments[3].speech, undefined);
 });
 
-test('validation : 3 plans parles au maximum, Kling refuse tant qu il n est pas branche', async () => {
+test('validation : 3 plans parles au maximum, deux selfies parles suffisent', async () => {
   const { validateBrollPlan } = await import('../server/utils/brollPlan.js');
   const face = (extra = {}) => ({ kind: 'face', say: 'une phrase', action: '', speech: 'voiceover', model: 'omni', ...extra });
   const image = { kind: 'image', say: 'texte', motion: 'pan_right', imagePrompt: 'a desk' };
   const fourSpoken = { segments: [face({ speech: 'spoken' }), face({ speech: 'spoken' }), face({ speech: 'spoken' }), face({ speech: 'spoken' }), image] };
   assert.ok(validateBrollPlan(fourSpoken, { hasFaceRef: true }).some((e) => /parlés/.test(e)));
-  const kling = { segments: [face({ model: 'kling' }), image, image] };
-  assert.ok(validateBrollPlan(kling, { hasFaceRef: true }).some((e) => /Kling/.test(e)));
+  const selfies = { segments: [face({ speech: 'klingvoice' }), face({ speech: 'klingvoice' })] };
+  assert.deepEqual(validateBrollPlan(selfies, { hasFaceRef: true }), []);
+  const mixed = { segments: [face({ speech: 'klingvoice' }), image] };
+  assert.ok(validateBrollPlan(mixed, { hasFaceRef: true }).some((e) => /au moins 3 plans/.test(e)));
   const ok = { segments: [face({ speech: 'spoken' }), image, image] };
   assert.deepEqual(validateBrollPlan(ok, { hasFaceRef: true }), []);
 });
@@ -435,7 +437,7 @@ test('image de départ importée : utilisée à la place de la génération depu
   assert.ok(!log.some((entry) => entry[0] === 'depart-genere'));
 });
 
-test('calques : blocs de sous-titres coupés à la fin des phrases, deux lignes, ASS jaune', async () => {
+test('calques : blocs de sous-titres coupés à la fin des phrases, deux lignes, ASS blanc ou jaune', async () => {
   const { chunkWords, splitTwoLines, buildAssFile, overlayWindow, buildLayerFilter } = await import('../server/utils/brollLayers.js');
   const words = [
     { text: 'Ce', start: 0, end: 0.2 }, { text: 'maillot,', start: 0.2, end: 0.6 }, { text: 'gratuit.', start: 0.7, end: 1.2 },
@@ -449,7 +451,7 @@ test('calques : blocs de sous-titres coupés à la fin des phrases, deux lignes,
   assert.equal(splitTwoLines('Salut toi'), 'Salut toi');
   const ass = buildAssFile({ chunks });
   assert.match(ass, /PrimaryColour/);
-  assert.match(ass, /&H0000F0FF/);
+  assert.match(ass, /&H00FFFFFF/);
   assert.match(ass, /Dialogue: 0,0:00:00\.00,/);
   assert.equal(buildAssFile({ chunks: [{ start: 0, end: 1, text: 'a {b} \\c' }] }).includes('{b}'), false);
   const win = overlayWindow({ cue: 'échange', words, videoSeconds: 10, seconds: 2 });
@@ -668,4 +670,14 @@ test('selfie Kling : le 2e clip part de la dernière image utile du 1er ; si l i
   };
   assert.deepEqual(await run(false), ['s', 'DERNIERE-IMAGE']);
   assert.deepEqual(await run(true), ['s', 's']);
+});
+
+test('sous-titres : couleur blanche par défaut, mots transcrits alignés sur le texte écrit', async () => {
+  const { sanitizeBrollPlan } = await import('../server/utils/brollPlan.js');
+  const { alignSpokenWords } = await import('../server/utils/brollProduction.js');
+  assert.equal(sanitizeBrollPlan({}).subtitleColor, 'white');
+  assert.equal(sanitizeBrollPlan({ subtitleColor: 'yellow' }).subtitleColor, 'yellow');
+  const heard = [{ text: 'trois', start: 0, end: 0.3, type: 'word' }, { text: ' ', start: 0.3, end: 0.3, type: 'spacing' }, { text: 'poste', start: 0.3, end: 0.7, type: 'word' }];
+  assert.deepEqual(alignSpokenWords('trois posts !', heard).map((w) => w.text), ['trois', 'posts']);
+  assert.deepEqual(alignSpokenWords('trois posts par mois', heard).map((w) => w.text), ['trois', 'poste']);
 });

@@ -11,7 +11,8 @@ import {
   buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildGainArgs, buildImageSegmentArgs, buildLipSyncAudioArgs, buildMuxArgs,
   buildFrameGrabArgs, buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
-import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
+import { SUBTITLE_COLORS, SUBTITLE_STYLE, buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
+import { transcribeWithScribe } from './elevenLabsStt.js';
 import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planKlingVoiceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { ELEVENLABS_DEFAULT_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
@@ -20,6 +21,14 @@ import { inBackground } from './facelessVideoJob.js';
 import { saveGeneratedVideoBuffer } from './videoGeneration.js';
 
 export const RENDER_SPEC_KIND = 'broll';
+
+/** Pur : mots transcrits -> [{ text, start, end }]. A nombre de mots égal, le texte écrit remplace le texte entendu. */
+export function alignSpokenWords(say, heard) {
+  const words = (Array.isArray(heard) ? heard : []).filter((word) => (!word.type || word.type === 'word') && String(word.text || '').trim());
+  const written = String(say || '').trim().split(/\s+/).filter((token) => /[\p{L}\p{N}]/u.test(token));
+  const same = written.length === words.length;
+  return words.map((word, index) => ({ text: same ? written[index] : String(word.text).trim(), start: word.start, end: word.end }));
+}
 
 // Les images de plan de coupe : des objets et des decors, jamais de visage (le visage vient des plans visage),
 // jamais de texte (une image generee ecrit mal et ne se corrige pas).
@@ -47,6 +56,7 @@ const defaultDeps = () => ({
   lipSync: lipSyncClip,
   generateKlingClip: generateKlingSelfieClip,
   isolateVoice,
+  transcribe: transcribeWithScribe,
   runFfmpeg,
   probeDuration,
   measureLoudness,
@@ -159,6 +169,16 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         durations[index] = Math.min(segmentSeconds(speechLength), Math.max(1, clipLength - head));
         voiceFiles[index] = await levelVoice(file(`parle-net-${index}.wav`), file(`parle-niveau-${index}.wav`));
         faceSources[index] = { file: file(`parle-${index}.mp4`), start: head };
+        // Sous-titres : la voix vient du modele vidéo, ses temps de mots sont relus par transcription (crédits ElevenLabs).
+        if (plan.subtitles) {
+          try {
+            const heard = await deps.transcribe({ audio: await deps.readFile(file(`parle-net-${index}.wav`)), filename: 'voix.wav', contentType: 'audio/wav' });
+            segmentWords[index] = alignSpokenWords(segments[index].say, heard.words);
+          } catch (error) {
+            // Jamais bloquant : la video reste livrée, ce plan n a simplement pas de sous-titres.
+            console.warn(`[broll] sous-titres impossibles pour le plan ${index + 1} : ${error?.message || error}`);
+          }
+        }
         return { head, usedSeconds: durations[index] };
       };
       for (let s = 0; s < spokenPlans.length; s += 1) {
@@ -236,7 +256,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     let finalFile = file('final.mp4');
     let layersError = '';
 
-    // 5. Calques : sous-titres jaunes et incrustations. Jamais bloquant : la video deja payee est livree telle quelle si ca echoue.
+    // 5. Calques : sous-titres et incrustations. Jamais bloquant : la video deja payee est livree telle quelle si ca echoue.
     const overlayJobs = [];
     segments.forEach((segment, index) => {
       if (segment.kind === 'face') (segment.overlays || []).forEach((overlay) => overlayJobs.push({ ...overlay, index }));
@@ -261,7 +281,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
           windows.push(overlayWindow({ cue: job.cue, seconds: job.seconds, words: phraseWords, videoSeconds: total }));
         }
         const chunks = plan.subtitles ? chunkWords(absolute.flat()) : [];
-        await deps.writeFile(file('sous-titres.ass'), buildAssFile({ chunks }));
+        await deps.writeFile(file('sous-titres.ass'), buildAssFile({ chunks, style: { ...SUBTITLE_STYLE, primary: SUBTITLE_COLORS[plan.subtitleColor] || SUBTITLE_COLORS.white } }));
         await fs.copyFile(resolvePath(process.cwd(), 'resources/faceless/fonts/InterTight.ttf'), file('InterTight.ttf'));
         await deps.runFfmpeg(buildLayerArgs({
           video: 'final.mp4', images, windows, subtitleFile: chunks.length ? 'sous-titres.ass' : '', fontsDir: '.', output: 'calques.mp4', width: 720, height: 1280,

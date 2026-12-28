@@ -25,7 +25,6 @@ export const BROLL_MAX_OVERLAYS_PER_SEGMENT = 2;
 // Facon dont un plan visage est porte par le son.
 export const BROLL_SPEECH_MODES = { voiceover: 'Voix off', spoken: 'Parlé face caméra', lipsync: 'Parlé, même voix (synchro Kling)', klingvoice: 'Parlé selfie, voix Kling' };
 // Modele qui produit un plan visage. Omni Flash par defaut ; Kling est propose mais PAS branche (voir validateBrollPlan).
-export const BROLL_FACE_MODELS = { omni: 'Omni Flash', kling: 'Kling (pas encore disponible)' };
 
 export const BROLL_KINDS = { face: 'Visage', image: 'Image' };
 
@@ -102,7 +101,7 @@ export function sanitizeBrollPlan(raw) {
         say,
         action: clip(item?.action, BROLL_MAX_ACTION),
         speech: item?.speech === 'spoken' ? 'spoken' : item?.speech === 'lipsync' ? 'lipsync' : item?.speech === 'klingvoice' ? 'klingvoice' : 'voiceover',
-        model: item?.model === 'kling' ? 'kling' : 'omni',
+        model: 'omni',
         overlays: sanitizeOverlays(item?.overlays),
       });
       lastMotion = '';
@@ -120,10 +119,17 @@ export function sanitizeBrollPlan(raw) {
   return {
     title: clip(source.title, 80),
     caption: stripDashPunctuation(clip(source.caption, 600)),
-    // Sous-titres jaunes posés sur la vidéo terminée (voix off et plans synchronisés ; pas les plans « parlés » d Omni, sans temps de mots).
+    // Sous-titres posés sur la vidéo terminée, blancs par défaut ou jaunes.
     subtitles: source.subtitles === true,
+    subtitleColor: source.subtitleColor === 'yellow' ? 'yellow' : 'white',
     segments,
   };
+}
+
+/** Pur : assez de plans ? Deux suffisent quand les deux sont des selfies parlés (chacun porte sa phrase et son image). */
+export function hasEnoughSegments(segments) {
+  if (segments.length >= BROLL_MIN_SEGMENTS) return true;
+  return segments.length === 2 && segments.every((segment) => segment?.kind === 'face' && segment?.speech === 'klingvoice');
 }
 
 /**
@@ -133,7 +139,7 @@ export function sanitizeBrollPlan(raw) {
 export function validateBrollPlan(plan, { hasFaceRef = false } = {}) {
   const errors = [];
   const segments = Array.isArray(plan?.segments) ? plan.segments : [];
-  if (segments.length < BROLL_MIN_SEGMENTS) errors.push(`Il faut au moins ${BROLL_MIN_SEGMENTS} plans.`);
+  if (!hasEnoughSegments(segments)) errors.push(`Il faut au moins ${BROLL_MIN_SEGMENTS} plans.`);
   if (segments.length > BROLL_MAX_SEGMENTS) errors.push(`${BROLL_MAX_SEGMENTS} plans au maximum.`);
 
   const faceCount = segments.filter((segment) => segment.kind === 'face').length;
@@ -159,7 +165,6 @@ export function validateBrollPlan(plan, { hasFaceRef = false } = {}) {
       });
     }
     if (segment?.kind === 'face' && segment?.speech === 'lipsync' && String(segment?.say || '').length < 25) errors.push(`Plan ${number} : une phrase synchronisée doit durer au moins 2 s à voix haute (environ 25 caractères), Kling refuse moins.`);
-    if (segment?.kind === 'face' && segment?.model === 'kling') errors.push(`Plan ${number} : Kling n’est pas encore branché, choisis Omni Flash.`);
     if (segment?.kind === 'image' && !String(segment?.imagePrompt || '').trim()) errors.push(`Plan ${number} : décris l’image à générer.`);
   });
 
