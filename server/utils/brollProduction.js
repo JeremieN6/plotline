@@ -11,7 +11,7 @@ import {
   buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildGainArgs, buildImageSegmentArgs, buildLipSyncAudioArgs, buildMuxArgs,
   buildFrameGrabArgs, buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
-import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
+import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow, subtitleStyle } from './brollLayers.js';
 import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planKlingVoiceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { ELEVENLABS_DEFAULT_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
@@ -236,7 +236,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     let finalFile = file('final.mp4');
     let layersError = '';
 
-    // 5. Calques : sous-titres jaunes et incrustations. Jamais bloquant : la video deja payee est livree telle quelle si ca echoue.
+    // 5. Calques : sous-titres et incrustations. Jamais bloquant : la video deja payee est livree telle quelle si ca echoue.
     const overlayJobs = [];
     segments.forEach((segment, index) => {
       if (segment.kind === 'face') (segment.overlays || []).forEach((overlay) => overlayJobs.push({ ...overlay, index }));
@@ -261,7 +261,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
           windows.push(overlayWindow({ cue: job.cue, seconds: job.seconds, words: phraseWords, videoSeconds: total }));
         }
         const chunks = plan.subtitles ? chunkWords(absolute.flat()) : [];
-        await deps.writeFile(file('sous-titres.ass'), buildAssFile({ chunks }));
+        await deps.writeFile(file('sous-titres.ass'), buildAssFile({ chunks, style: subtitleStyle(plan.subtitleColor) }));
         await fs.copyFile(resolvePath(process.cwd(), 'resources/faceless/fonts/InterTight.ttf'), file('InterTight.ttf'));
         await deps.runFfmpeg(buildLayerArgs({
           video: 'final.mp4', images, windows, subtitleFile: chunks.length ? 'sous-titres.ass' : '', fontsDir: '.', output: 'calques.mp4', width: 720, height: 1280,

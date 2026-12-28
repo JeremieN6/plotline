@@ -476,6 +476,37 @@ test('incrustations : nettoyées, bornées, comptées dans le coût ; sous-titre
   assert.equal(sanitizeBrollPlan(demoPlan()).subtitles, false);
 });
 
+test('sous-titres : couleur choisie par vidéo, jaune par défaut, gardée par le brouillon, la révision et la production', async () => {
+  const { BROLL_SUBTITLE_COLORS, sanitizeBrollPlan } = await import('../server/utils/brollPlan.js');
+  const { SUBTITLE_STYLE, buildAssFile, subtitleStyle } = await import('../server/utils/brollLayers.js');
+  const { parseBrollDraft, serializeBrollDraft } = await import('../app/utils/brollDraft.js');
+  const { generateBrollPlan } = await import('../server/utils/brollPlanGenerator.js');
+  // Plan d avant ce réglage, ou valeur inventée (même un nom hérité d Object) : jaune, rendu identique à avant.
+  for (const value of [undefined, null, 'violet', 'constructor', { a: 1 }]) assert.equal(sanitizeBrollPlan({ ...demoPlan(), subtitleColor: value }).subtitleColor, 'yellow');
+  assert.deepEqual(subtitleStyle(undefined), SUBTITLE_STYLE);
+  const chunks = [{ start: 0, end: 1, text: 'Salut toi' }];
+  for (const [key, { ass }] of Object.entries(BROLL_SUBTITLE_COLORS)) {
+    assert.match(ass, /^&H00[0-9A-F]{6}$/);
+    assert.ok(buildAssFile({ chunks, style: subtitleStyle(key) }).includes(`,${ass},${ass},&H00000000,`));
+  }
+  const plan = { ...demoPlan(), subtitles: true, subtitleColor: 'white' };
+  assert.equal(parseBrollDraft(serializeBrollDraft({ idea: 'x', plan })).plan.subtitleColor, 'white');
+  const createMessage = async () => ({ content: [{ type: 'text', text: JSON.stringify({ verdict: 'pret', plan: demoPlan() }) }] });
+  const revised = await generateBrollPlan({ plan, instruction: 'plus court', hasFaceRef: true, createMessage });
+  assert.deepEqual([revised.plan.subtitles, revised.plan.subtitleColor], [true, 'white']);
+  assert.equal((await generateBrollPlan({ idea: 'x', hasFaceRef: true, createMessage })).plan.subtitles, false);
+  // Production : la couleur arrive bien dans le fichier donné à ffmpeg.
+  const log = [];
+  const deps = fakeDeps(log);
+  deps.synthesize = async ({ text }) => ({ audio: Buffer.from('mp3'), words: text.split(' ').map((w, i) => ({ text: w, start: i * 0.3, end: i * 0.3 + 0.25 })) });
+  let assFile = '';
+  const write = deps.writeFile;
+  deps.writeFile = async (path, data) => { if (String(path).endsWith('.ass')) assFile = String(data); return write?.(path, data); };
+  await produceBrollVideo({ plan, persona: { faceRefPath: 'x', gender: 'FEMALE' }, voiceId: 'v', deps });
+  assert.match(assFile, /&H00FFFFFF/);
+  assert.equal(assFile.includes('&H0000F0FF'), false);
+});
+
 test('production : les calques sont posés si demandés, jamais bloquants', async () => {
   const mk = (failLayers) => {
     const log = [];
