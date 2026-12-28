@@ -27,6 +27,17 @@ export const BROLL_SPEECH_MODES = { voiceover: 'Voix off', spoken: 'Parlé face 
 // Modele qui produit un plan visage. Omni Flash par defaut ; Kling est propose mais PAS branche (voir validateBrollPlan).
 export const BROLL_FACE_MODELS = { omni: 'Omni Flash', kling: 'Kling (pas encore disponible)' };
 
+// Couleur des sous-titres, choisie par video. `ass` : &HAABBGGRR (format ffmpeg, bleu et rouge inverses). Contour noir pour toutes.
+export const BROLL_SUBTITLE_COLORS = {
+  yellow: { label: 'Jaune', ass: '&H0000F0FF' },
+  white: { label: 'Blanc', ass: '&H00FFFFFF' },
+  green: { label: 'Vert', ass: '&H009DFF5C' },
+  pink: { label: 'Rose', ass: '&H00C67AFF' },
+};
+export const BROLL_DEFAULT_SUBTITLE_COLOR = 'yellow';
+/** Couleur connue, sinon le jaune (plans et brouillons d avant ce reglage). Pur. */
+export const normalizeSubtitleColor = (value) => (Object.hasOwn(BROLL_SUBTITLE_COLORS, String(value)) ? String(value) : BROLL_DEFAULT_SUBTITLE_COLOR);
+
 export const BROLL_KINDS = { face: 'Visage', image: 'Image' };
 
 // Mouvements d une image fixe. L ordre sert aussi de rotation par defaut (jamais deux fois le meme de suite).
@@ -120,8 +131,9 @@ export function sanitizeBrollPlan(raw) {
   return {
     title: clip(source.title, 80),
     caption: stripDashPunctuation(clip(source.caption, 600)),
-    // Sous-titres jaunes posés sur la vidéo terminée (voix off et plans synchronisés ; pas les plans « parlés » d Omni, sans temps de mots).
+    // Sous-titres posés sur la vidéo terminée (voix off et plans synchronisés ; pas les plans « parlés » d Omni, sans temps de mots).
     subtitles: source.subtitles === true,
+    subtitleColor: normalizeSubtitleColor(source.subtitleColor),
     segments,
   };
 }

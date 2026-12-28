@@ -11,10 +11,18 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-ui-card border border-ui-line bg-ui-surface px-4 py-3">
       <div class="min-w-0">
-        <p class="text-sm font-semibold text-ui-ink">Sous-titres jaunes</p>
+        <p class="text-sm font-semibold text-ui-ink">Sous-titres</p>
         <p class="text-xs text-ui-ink-muted">Posés sur la vidéo terminée, calés sur la voix. Ne marchent pas sur les plans « parlé face caméra » (voix du modèle).</p>
       </div>
-      <UiSwitch :model-value="Boolean(modelValue.subtitles)" label="Sous-titres jaunes" @update:model-value="setTop('subtitles', $event)" />
+      <UiSwitch :model-value="Boolean(modelValue.subtitles)" label="Sous-titres" @update:model-value="setTop('subtitles', $event)" />
+      <UiSegmented
+        v-if="modelValue.subtitles"
+        class="w-full"
+        :model-value="normalizeSubtitleColor(modelValue.subtitleColor)"
+        :options="subtitleColorOptions"
+        label="Couleur des sous-titres"
+        @update:model-value="setTop('subtitleColor', $event)"
+      />
     </div>
 
     <ol class="space-y-3">
@@ -110,7 +118,7 @@
 </template>
 
 <script setup>
-import { BROLL_FACE_MODELS, BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
+import { BROLL_FACE_MODELS, BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, BROLL_SPEECH_MODES, BROLL_SUBTITLE_COLORS, estimateSegmentSeconds, normalizeSubtitleColor } from '~~/server/utils/brollPlan.js'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -127,6 +135,7 @@ const kindOptions = [
 ]
 const speechOptions = Object.entries(BROLL_SPEECH_MODES).map(([value, label]) => ({ value, label }))
 const modelOptions = Object.entries(BROLL_FACE_MODELS).map(([value, label]) => ({ value, label }))
+const subtitleColorOptions = Object.entries(BROLL_SUBTITLE_COLORS).map(([value, { label }]) => ({ value, label }))
 const motionOptions = Object.entries(BROLL_MOTIONS).map(([value, label]) => ({ value, label }))
 const atLimit = computed(() => props.modelValue.segments.length >= BROLL_MAX_SEGMENTS)
 

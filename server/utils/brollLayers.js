@@ -1,10 +1,12 @@
-// Calques posés SUR la vidéo B-roll terminée : sous-titres jaunes et petites images incrustées au moment d un mot.
+// Calques posés SUR la vidéo B-roll terminée : sous-titres et petites images incrustées au moment d un mot.
 // Tout est PUR (testé) sauf `applyLayers`, qui lance ffmpeg une seule fois (sous-titres ASS + incrustations, audio copié sans reencodage).
 // Modèle : les vidéos « selfie parlé » (sous-titres jaunes 2 lignes, 1 à 3 petites images qui restent 2 à 3 s sur un mot).
 
+import { BROLL_DEFAULT_SUBTITLE_COLOR, BROLL_SUBTITLE_COLORS, normalizeSubtitleColor } from './brollPlan.js';
+
 export const SUBTITLE_STYLE = {
-  // Jaune vif (ASS : &HAABBGGRR), contour noir, sans fond : comme les exemples.
-  primary: '&H0000F0FF',
+  // Jaune vif par defaut, contour noir, sans fond : comme les exemples. Autres couleurs : `subtitleStyle`.
+  primary: BROLL_SUBTITLE_COLORS[BROLL_DEFAULT_SUBTITLE_COLOR].ass,
   outline: '&H00000000',
   fontName: 'Inter Tight',
   fontFile: 'InterTight.ttf',
@@ -13,6 +15,8 @@ export const SUBTITLE_STYLE = {
   marginV: 250,
   marginSide: 60,
 };
+/** Style des sous-titres dans la couleur choisie (inconnue ou absente = jaune). Pur. */
+export const subtitleStyle = (color) => ({ ...SUBTITLE_STYLE, primary: BROLL_SUBTITLE_COLORS[normalizeSubtitleColor(color)].ass });
 export const OVERLAY_DEFAULTS = {
   widthRatio: 0.3,
   leftRatio: 0.06,

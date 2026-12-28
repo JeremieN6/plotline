@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { describeFacelessPersona } from './facelessPlanGenerator.js';
 import {
-  BROLL_MAX_FACE_SEGMENTS, BROLL_MAX_IMAGE_SEGMENTS, BROLL_MAX_SAY, BROLL_MAX_SPOKEN_SEGMENTS, BROLL_MIN_SEGMENTS, BROLL_MOTIONS, SPEECH_CHARS_PER_SECOND, sanitizeBrollPlan,
+  BROLL_MAX_FACE_SEGMENTS, BROLL_MAX_IMAGE_SEGMENTS, BROLL_MAX_SAY, BROLL_MAX_SPOKEN_SEGMENTS, BROLL_MIN_SEGMENTS, BROLL_MOTIONS, SPEECH_CHARS_PER_SECOND, normalizeSubtitleColor, sanitizeBrollPlan,
 } from './brollPlan.js';
 import { TEXT_STYLE_PROMPT_LINES, stripDashPunctuation } from './textStyleRules.js';
 
@@ -109,7 +109,10 @@ export async function generateBrollPlan({ idea = '', direction = '', plan = null
     try {
       const response = await send(request);
       const text = (response?.content || []).filter((block) => block?.type === 'text').map((block) => block.text).join('\n');
-      return normalizeBrollAnswer(parseJson(text), { hasFaceRef });
+      const answer = normalizeBrollAnswer(parseJson(text), { hasFaceRef });
+      // Claude ne connait pas les sous-titres : une revision garde le choix fait dans l editeur au lieu de le remettre a zero.
+      if (plan) Object.assign(answer.plan, { subtitles: plan.subtitles === true, subtitleColor: normalizeSubtitleColor(plan.subtitleColor) });
+      return answer;
     } catch (error) {
       lastError = error;
     }
