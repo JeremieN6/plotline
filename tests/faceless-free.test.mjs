@@ -139,3 +139,12 @@ test('ecran compose : le son suit le sens du mot, les sons neutres alternent', (
   assert.deepEqual(names.slice(0, 4), ['tech/terminal-blip', 'ui/pop', 'girly/mouse-click-soft', 'tech/error-buzz']);
   assert.notEqual(names[4], 'tech/error-buzz');
 });
+
+test('un dessin reutilise (<use>) est garde, seulement vers une ancre du meme ecran', () => {
+  const html = sanitizeFreeHtml('<svg><defs><path id="s1-p" d="M0 0L9 9"/></defs><use href="#s1-p" class="s1-f"/><use xlink:href="#s1-p" x="4"/>'
+    + '<use href="https://evil/a.svg#x"/><use href="data:image/svg+xml,x"/><use href="//evil/b#x"/></svg>');
+  assert.equal(html.match(/<use href="#s1-p"/g).length, 2);
+  assert.ok(html.includes('class="s1-f"') && html.includes('x="4"'));
+  assert.ok(!html.includes('evil') && !html.includes('data:'));
+  assert.ok(!sanitizeFreeHtml('<circle href="#a" r="1"/>').includes('href'));
+});

@@ -441,6 +441,8 @@ Le produit permet de configurer un ou plusieurs personas (identite visuelle, voi
 
 - 2026-12-27 (application installable + logo, commit ec482d3 sur `main`, deploye) : PWA par `public/manifest.webmanifest` et `app.head` (`nuxt.config.ts`), VOLONTAIREMENT sans service worker (aucun cache, donc jamais d ancienne version apres un deploiement ; pas d usage hors ligne). Logo « P plume » choisi par l utilisateur : sources SVG et brief dans `docs/brand/`, icones servies dans `public/icons/` ; il remplace le « P » de la barre laterale et du menu mobile. La page d accueil et les pages de connexion gardent le nom en texte (les toucher impose de les migrer au kit). NOM : l utilisateur trouve « Plotline » peu parlant mais le GARDE pour l instant (changer de domaine toucherait OAuth Google, X et les adresses de medias en base) ; a reprendre avant de vendre l outil (pistes : Samecast, Persovia, non verifiees cote marques). Non teste : connexion Google dans l application installee.
 
+- 2026-12-28 (ecrans composes : dessins reutilises qui disparaissaient) : `sanitizeFreeHtml` supprimait `<use>`, donc un dessin defini une fois puis repris (flammes, enveloppes) etait invisible, sans defaut signale par le controle de mise en page. `<use>` et `<symbol>` sont acceptes, `href` limite a une ancre interne `#id`. Les ecrans deja faits gardent leur rendu. A SAVOIR : un deploiement pendant la composition la perd (memoire seulement, ~0,70 $).
+
 ## Lecons Apprises
 > Voir tasks/lessons.md pour le detail des corrections et patterns a eviter.
 
