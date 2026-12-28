@@ -37,8 +37,10 @@ export function buildFrameGrabArgs({ input, at, output }) {
 }
 
 /** Piste audio d un clip visage PARLE (la voix d Omni Flash), mono 44,1 kHz, niveau ramene vers celui d une voix off. */
-export function buildClipAudioArgs({ input, output }) {
-  return [...quiet, '-i', input, '-vn', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100', '-ac', '1', output];
+export function buildClipAudioArgs({ input, output, even = false }) {
+  // `even` : la voix native de Kling baisse au fil du clip ; elle est d abord égalisée dans le temps.
+  const level = even ? 'dynaudnorm=f=150:g=9:p=0.9:m=8,' : '';
+  return [...quiet, '-i', input, '-vn', '-af', `${level}loudnorm=I=-16:TP=-1.5:LRA=11,aresample=44100`, '-ac', '1', output];
 }
 
 /**

@@ -244,12 +244,15 @@ export function planSpokenClips(plan) {
     .map((entry) => ({ index: entry.index, seconds: spokenClipSeconds(entry.segment.say) }));
 }
 
+// Marge courte : avec une durée de clip large, Kling étire la phrase pour la remplir (débit lent constaté en essai réel).
+const KLING_VOICE_MARGIN_SECONDS = 0.3;
+
 /** Plans visage « selfie Kling » (son natif de Kling 4.0 Flash) : un clip chacun, 3 a 20 s. [{ index, seconds }] */
 export function planKlingVoiceClips(plan) {
   return (Array.isArray(plan?.segments) ? plan.segments : [])
     .map((segment, index) => ({ segment, index }))
     .filter((entry) => entry.segment.kind === 'face' && entry.segment.speech === 'klingvoice')
-    .map((entry) => ({ index: entry.index, seconds: Math.min(20, Math.max(3, Math.ceil(estimateSegmentSeconds(entry.segment.say) + BROLL_COST.spokenMarginSeconds))) }));
+    .map((entry) => ({ index: entry.index, seconds: Math.min(20, Math.max(3, Math.ceil(estimateSegmentSeconds(entry.segment.say) + KLING_VOICE_MARGIN_SECONDS))) }));
 }
 
 /** Plans visage a voix UNIQUE synchronisee (Kling) : un clip silencieux chacun, dure comme la voix. [{ index, seconds }] */

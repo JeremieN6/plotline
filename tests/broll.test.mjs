@@ -681,3 +681,14 @@ test('sous-titres : couleur blanche par défaut, mots transcrits alignés sur le
   assert.deepEqual(alignSpokenWords('trois posts !', heard).map((w) => w.text), ['trois', 'posts']);
   assert.deepEqual(alignSpokenWords('trois posts par mois', heard).map((w) => w.text), ['trois', 'poste']);
 });
+
+test('selfie Kling : débit vif, marche seulement si demandée, voix égalisée', async () => {
+  const { buildKlingSelfiePrompt } = await import('../server/utils/brollFace.js');
+  const { buildClipAudioArgs } = await import('../server/utils/brollFfmpeg.js');
+  const persona = { gender: 'FEMALE' };
+  assert.match(buildKlingSelfiePrompt({ persona, say: 'Salut.' }), /fairly fast conversational pace/);
+  assert.doesNotMatch(buildKlingSelfiePrompt({ persona, say: 'Salut.' }), /walking forward/);
+  assert.match(buildKlingSelfiePrompt({ persona, say: 'Salut.', action: 'walking down the street' }), /walking forward.*each step/);
+  assert.match(buildClipAudioArgs({ input: 'a', output: 'b', even: true }).join(' '), /dynaudnorm/);
+  assert.doesNotMatch(buildClipAudioArgs({ input: 'a', output: 'b' }).join(' '), /dynaudnorm/);
+});

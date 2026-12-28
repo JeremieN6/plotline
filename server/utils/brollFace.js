@@ -94,10 +94,14 @@ export function buildSpokenClipPrompt({ persona, say, action = '' }) {
 export function buildKlingSelfiePrompt({ persona, say, action = '' }) {
   const { subject } = pronounFor(persona);
   const doing = String(action || '').trim();
+  // Marche demandée dans « Ce que fait la persona » : la caméra doit suivre les pas, pas seulement trembler sur place.
+  const walking = /\b(walk|walks|walking)\b/i.test(doing);
   return [
     '@image_1 is the first frame of a handheld selfie video.',
     `${subject} films ${subject === 'He' ? 'himself' : 'herself'} with a phone held at arm's length, in the place shown in the image, looks into the lens and says in French, in a casual spoken voice: "${String(say || '').trim()}".`,
     'Natural lip sync.',
+    'She talks at a lively, fairly fast conversational pace, like an energetic social media video: no slow diction, no long pauses between sentences.'.replace('She', subject),
+    walking ? `${subject} is walking forward along the street the whole time: the phone bobs up and down with each step, and the buildings and passers-by scroll past behind.` : '',
     `The phone is NOT steady: gentle natural handheld shake, slight drift and small reframing as ${subject === 'He' ? 'he' : 'she'} talks, head and shoulders move naturally, blinking.`,
     'The background is alive and moves with the phone: blurred passers-by, passing vehicles, wind in leaves and hair, shifting light.',
     doing ? `Meanwhile ${doing}.` : '',

@@ -151,7 +151,7 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
             await deps.runFfmpeg(['-y', '-i', rawAudio, '-c:a', 'libmp3lame', '-q:a', '2', file(`parle-brut-${index}.mp3`)]);
             const isolated = await deps.isolateVoice({ audioBuffer: await deps.readFile(file(`parle-brut-${index}.mp3`)) });
             await deps.writeFile(file(`parle-voix-${index}.mp3`), isolated);
-            await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-voix-${index}.mp3`), output: file(`parle-iso-${index}.wav`) }));
+            await deps.runFfmpeg(buildClipAudioArgs({ input: file(`parle-voix-${index}.mp3`), output: file(`parle-iso-${index}.wav`), even: true }));
             audio = file(`parle-iso-${index}.wav`);
           } catch (error) {
             // Jamais bloquant : le clip est deja paye. La musique reste, et l echec est dit dans le journal.
