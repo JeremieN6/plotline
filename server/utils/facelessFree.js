@@ -10,7 +10,7 @@ export const MAX_FREE_CSS = 6000;
 export const FREE_SAFE = { left: 60, top: 320, right: 1020, bottom: 1480 };
 
 const TAGS = new Set(['div', 'span', 'p', 'b', 'i', 'em', 'strong', 'small', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 's', 'u', 'sub', 'sup',
-  'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'use', 'symbol']);
+  'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'lineargradient', 'radialgradient', 'stop', 'clippath', 'mask', 'use', 'symbol', 'pre', 'code']);
 const DROP_WITH_CONTENT = /<(script|style|iframe|object|embed|foreignobject|template|noscript|textarea|title)\b[\s\S]*?(?:<\/\1\s*>|$)/gi;
 const ATTRS = new Set(['class', 'id', 'style', 'data-deco', 'data-at', 'data-son', 'viewbox', 'xmlns', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points',
   'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-opacity', 'opacity',

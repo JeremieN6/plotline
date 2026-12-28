@@ -147,4 +147,5 @@ test('un dessin reutilise (<use>) est garde, seulement vers une ancre du meme ec
   assert.ok(html.includes('class="s1-f"') && html.includes('x="4"'));
   assert.ok(!html.includes('evil') && !html.includes('data:'));
   assert.ok(!sanitizeFreeHtml('<circle href="#a" r="1"/>').includes('href'));
+  assert.equal(sanitizeFreeHtml('<pre class="s1-code">a</pre>'), '<pre class="s1-code">a</pre>');
 });
