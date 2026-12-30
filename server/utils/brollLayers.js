@@ -1,10 +1,12 @@
-// Calques posés SUR la vidéo B-roll terminée : sous-titres jaunes et petites images incrustées au moment d un mot.
+// Calques posés SUR la vidéo B-roll terminée : sous-titres et petites images incrustées au moment d un mot.
 // Tout est PUR (testé) sauf `applyLayers`, qui lance ffmpeg une seule fois (sous-titres ASS + incrustations, audio copié sans reencodage).
-// Modèle : les vidéos « selfie parlé » (sous-titres jaunes 2 lignes, 1 à 3 petites images qui restent 2 à 3 s sur un mot).
+// Modèle : les vidéos « selfie parlé » (sous-titres 2 lignes, 1 à 3 petites images qui restent 2 à 3 s sur un mot).
 
+// Couleurs au format ASS (&HAABBGGRR). Blanc par défaut, jaune vif au choix.
+export const SUBTITLE_COLORS = { white: '&H00FFFFFF', yellow: '&H0000F0FF' };
 export const SUBTITLE_STYLE = {
-  // Jaune vif (ASS : &HAABBGGRR), contour noir, sans fond : comme les exemples.
-  primary: '&H0000F0FF',
+  // Contour noir, sans fond.
+  primary: SUBTITLE_COLORS.white,
   outline: '&H00000000',
   fontName: 'Inter Tight',
   fontFile: 'InterTight.ttf',

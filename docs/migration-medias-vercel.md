@@ -1,4 +1,9 @@
-# Récupérer les médias de Vercel Blob (à faire quand l'accès revient)
+# Récupérer les médias de Vercel Blob (fait le 2026-12-27)
+
+**TERMINÉ le 2026-12-27.** Les 375 fichiers sont sur le VPS (`/srv/plotline-media`, mêmes chemins) et la base ne
+contient plus aucune adresse Vercel (431 lignes réécrites en une transaction, toutes les adresses `/media/` répondent
+200). Les fichiers chez Vercel n'ont PAS été supprimés : ne le faire que sur demande de l'utilisateur. La suite de ce
+document est gardée pour mémoire.
 
 État au 2026-12-02 : le stockage Vercel est suspendu (« limites dépassées »), les fichiers sont intacts mais leur
 contenu est refusé (403) par toutes les voies jusqu'au 27/12/2026, ou jusqu'à un changement de forfait. Les **nouveaux**

@@ -102,11 +102,11 @@ test('une retouche ne change que les ecrans renvoyes', async () => {
 
 test('le modele choisi est celui envoye a Claude, jamais un identifiant libre', async () => {
   assert.equal(resolveFreeModel('sonnet'), 'claude-sonnet-5-6');
-  assert.equal(resolveFreeModel('opus'), 'claude-opus-5-5');
+  assert.equal(resolveFreeModel('opus'), 'claude-opus-5-6');
   assert.equal(resolveFreeModel('claude-autre'), resolveFreeModel(undefined));
   let asked = '';
   await generateFreePlan({ idea: 'quota', style, packEntries, model: 'opus', createMessage: async (request) => { asked = request.model; return reply(REPLY); }, check: async (pages) => pages.map(() => []) });
-  assert.equal(asked, 'claude-opus-5-5');
+  assert.equal(asked, 'claude-opus-5-6');
 });
 
 test('un element marque data-at est cale sur le mot dit', () => {
@@ -138,4 +138,14 @@ test('ecran compose : le son suit le sens du mot, les sons neutres alternent', (
   const names = finalizeSfx(events.map((e) => ({ ...e, scene: 0 })), scenes, { paletteKey: 'tech' }).map((e) => e.name);
   assert.deepEqual(names.slice(0, 4), ['tech/terminal-blip', 'ui/pop', 'girly/mouse-click-soft', 'tech/error-buzz']);
   assert.notEqual(names[4], 'tech/error-buzz');
+});
+
+test('un dessin reutilise (<use>) est garde, seulement vers une ancre du meme ecran', () => {
+  const html = sanitizeFreeHtml('<svg><defs><path id="s1-p" d="M0 0L9 9"/></defs><use href="#s1-p" class="s1-f"/><use xlink:href="#s1-p" x="4"/>'
+    + '<use href="https://evil/a.svg#x"/><use href="data:image/svg+xml,x"/><use href="//evil/b#x"/></svg>');
+  assert.equal(html.match(/<use href="#s1-p"/g).length, 2);
+  assert.ok(html.includes('class="s1-f"') && html.includes('x="4"'));
+  assert.ok(!html.includes('evil') && !html.includes('data:'));
+  assert.ok(!sanitizeFreeHtml('<circle href="#a" r="1"/>').includes('href'));
+  assert.equal(sanitizeFreeHtml('<pre class="s1-code">a</pre>'), '<pre class="s1-code">a</pre>');
 });

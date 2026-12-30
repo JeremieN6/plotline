@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 
 import { describeFacelessPersona } from './facelessPlanGenerator.js';
 import {
-  BROLL_MAX_FACE_SEGMENTS, BROLL_MAX_IMAGE_SEGMENTS, BROLL_MAX_SAY, BROLL_MAX_SPOKEN_SEGMENTS, BROLL_MIN_SEGMENTS, BROLL_MOTIONS, SPEECH_CHARS_PER_SECOND, sanitizeBrollPlan,
+  BROLL_MAX_FACE_SEGMENTS, BROLL_MAX_IMAGE_SEGMENTS, BROLL_MAX_SAY, BROLL_MAX_SPOKEN_SEGMENTS, BROLL_MIN_SEGMENTS, BROLL_MOTIONS, SPEECH_CHARS_PER_SECOND, hasEnoughSegments, sanitizeBrollPlan,
 } from './brollPlan.js';
 import { TEXT_STYLE_PROMPT_LINES, stripDashPunctuation } from './textStyleRules.js';
 
@@ -77,7 +77,7 @@ export function normalizeBrollAnswer(parsed, { hasFaceRef = false } = {}) {
   const plan = sanitizeBrollPlan(parsed?.plan);
   // Sans fiche de reference un plan visage est impossible : on les retire plutot que de laisser un plan qui ne partira pas.
   if (!hasFaceRef) plan.segments = plan.segments.filter((segment) => segment.kind !== 'face');
-  if (plan.segments.length < BROLL_MIN_SEGMENTS) throw new Error('Plan trop court');
+  if (!hasEnoughSegments(plan.segments)) throw new Error('Plan trop court');
   return {
     verdict: parsed?.verdict === 'a_preciser' ? 'a_preciser' : 'pret',
     strengths: cleanList(parsed?.strengths),

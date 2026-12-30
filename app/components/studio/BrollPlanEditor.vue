@@ -11,10 +11,13 @@
 
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-ui-card border border-ui-line bg-ui-surface px-4 py-3">
       <div class="min-w-0">
-        <p class="text-sm font-semibold text-ui-ink">Sous-titres jaunes</p>
-        <p class="text-xs text-ui-ink-muted">Posés sur la vidéo terminée, calés sur la voix. Ne marchent pas sur les plans « parlé face caméra » (voix du modèle).</p>
+        <p class="text-sm font-semibold text-ui-ink">Sous-titres</p>
+        <p class="text-xs text-ui-ink-muted">Posés sur la vidéo terminée, calés sur la voix. Sur les plans parlés par le modèle vidéo, la voix est transcrite (quelques crédits ElevenLabs).</p>
       </div>
-      <UiSwitch :model-value="Boolean(modelValue.subtitles)" label="Sous-titres jaunes" @update:model-value="setTop('subtitles', $event)" />
+      <div class="flex flex-wrap items-center gap-3">
+        <UiSegmented v-if="modelValue.subtitles" :model-value="modelValue.subtitleColor || 'white'" :options="subtitleColorOptions" label="Couleur des sous-titres" @update:model-value="setTop('subtitleColor', $event)" />
+        <UiSwitch :model-value="Boolean(modelValue.subtitles)" label="Sous-titres" @update:model-value="setTop('subtitles', $event)" />
+      </div>
     </div>
 
     <ol class="space-y-3">
@@ -59,9 +62,6 @@
           <UiAlert v-if="segment.speech === 'lipsync'" tone="info" title="Une seule voix, lèvres synchronisées par Kling">
             La voix ElevenLabs reste la voix de toute la vidéo ; Kling fait bouger les lèvres dessus. Coût en plus d’un clip visage (tarif Kling à vérifier). Phrase d’au moins 2 s. Si Kling échoue, le plan garde la voix off, bouche fermée.
           </UiAlert>
-          <UiField label="Modèle du plan" :for-id="`broll-model-${index}`">
-            <UiSelect :id="`broll-model-${index}`" :model-value="segment.model || 'omni'" :options="modelOptions" @update:model-value="setSegment(index, 'model', $event)" />
-          </UiField>
         </div>
 
         <UiField :label="segment.kind === 'face' && ['spoken', 'klingvoice'].includes(segment.speech) ? 'Phrase dite par la persona' : 'Phrase dite par la voix off'" :for-id="`broll-say-${index}`" :hint="sayHint(segment)">
@@ -128,7 +128,7 @@
 </template>
 
 <script setup>
-import { BROLL_FACE_MODELS, BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTION_CHOICES, BROLL_NO_MOTION, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
+import { BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTION_CHOICES, BROLL_NO_MOTION, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -143,7 +143,7 @@ const kindOptions = [
   { value: 'image', label: 'Image' },
 ]
 const speechOptions = Object.entries(BROLL_SPEECH_MODES).map(([value, label]) => ({ value, label }))
-const modelOptions = Object.entries(BROLL_FACE_MODELS).map(([value, label]) => ({ value, label }))
+const subtitleColorOptions = [{ value: 'white', label: 'Blanc' }, { value: 'yellow', label: 'Jaune' }]
 const motionOptions = Object.entries(BROLL_MOTION_CHOICES).map(([value, label]) => ({ value, label }))
 const atLimit = computed(() => props.modelValue.segments.length >= BROLL_MAX_SEGMENTS)
 
