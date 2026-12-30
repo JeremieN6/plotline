@@ -104,6 +104,9 @@ export function buildMotionFilter(motion, duration) {
   const base = `scale=${bigW}:${bigH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${bigW}:${bigH}`;
   const t = seconds(duration);
   switch (motion) {
+    // Image fixe : un texte qui glisse ou zoome se lit mal (images dessinees par Claude).
+    case 'none':
+      return `${FILL},fps=${BROLL_FPS},format=yuv420p`;
     case 'pan_left':
       return `${base},crop=${BROLL_WIDTH}:${BROLL_HEIGHT}:x='(in_w-${BROLL_WIDTH})*(1-t/${t})':y='(in_h-${BROLL_HEIGHT})/2',fps=${BROLL_FPS},format=yuv420p`;
     case 'pan_down':

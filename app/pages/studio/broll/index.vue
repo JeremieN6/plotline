@@ -121,6 +121,10 @@
                   <dt>{{ estimate.imageCount }} image(s)</dt>
                   <dd class="font-ui-mono">{{ estimate.parts.images.toFixed(2) }} $</dd>
                 </div>
+                <div v-if="estimate.drawingCount" class="flex justify-between gap-3">
+                  <dt>{{ estimate.drawingCount }} image(s) à dessiner par Claude (au lancement)</dt>
+                  <dd class="font-ui-mono">≈ {{ estimate.parts.drawings.toFixed(2) }} $</dd>
+                </div>
                 <div class="flex justify-between gap-3">
                   <dt>Voix ElevenLabs</dt>
                   <dd class="font-ui-mono">≈ {{ spokenChars }} caractères de crédits</dd>
@@ -333,7 +337,7 @@ async function generate() {
   if (generating.value || planErrors.value.length) return
   const ok = await requestConfirmation({
     title: 'Lancer la génération ?',
-    message: `Environ ${estimate.value.usd.toFixed(2)} $ seront dépensés (${estimate.value.faceClipCount} clip(s) visage, ${estimate.value.imageCount} image(s)), plus des crédits de voix. La vidéo arrivera en attente de validation dans Mes créations.`,
+    message: `Environ ${estimate.value.usd.toFixed(2)} $ seront dépensés (${estimate.value.faceClipCount} clip(s) visage, ${estimate.value.imageCount} image(s)${estimate.value.drawingCount ? `, ${estimate.value.drawingCount} dessin(s) de Claude` : ''}), plus des crédits de voix. La vidéo arrivera en attente de validation dans Mes créations.`,
     confirmLabel: 'Générer la vidéo',
   })
   if (!ok) return

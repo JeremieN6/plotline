@@ -11,8 +11,9 @@ import {
   buildAudioArgs, buildClipAudioArgs, buildConcatArgs, buildConcatList, buildFaceSegmentArgs, buildGainArgs, buildImageSegmentArgs, buildLipSyncAudioArgs, buildMuxArgs,
   buildFrameGrabArgs, buildSpeechTailTrimArgs, buildVoiceTrimArgs, gainToTarget, measureLoudness, probeDuration, runFfmpeg,
 } from './brollFfmpeg.js';
-import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow } from './brollLayers.js';
-import { estimateBrollCost, estimateSegmentSeconds, planFaceClips, planKlingVoiceClips, planLipSyncClips, planSpokenClips, segmentSeconds, spokenText } from './brollPlan.js';
+import { buildAssFile, buildLayerArgs, chunkWords, overlayWindow, silenceDuringFullOverlays } from './brollLayers.js';
+import { drawAndRender, renderDrawingPng } from './brollDrawing.js';
+import { drawingFormat, estimateBrollCost, estimateSegmentSeconds, isDrawingFresh, planFaceClips, planKlingVoiceClips, planLipSyncClips, planSpokenClips, planWithoutThumbs, segmentSeconds, spokenText } from './brollPlan.js';
 import { finalizeContentWithVersion } from './contentVersions.js';
 import { ELEVENLABS_DEFAULT_MODEL, synthesizeWithTimestamps } from './elevenLabsTts.js';
 import { generateImageFromGeminiWithSafetyFallback } from './geminiImageGeneration.js';
@@ -42,6 +43,13 @@ export const buildOverlayImagePrompt = (description) => [OVERLAY_STYLE, String(d
 const defaultDeps = () => ({
   synthesize: synthesizeWithTimestamps,
   generateImage: generateImageFromGeminiWithSafetyFallback,
+  // Image dessinee par Claude : l apercu enregistre dans le plan est RENDU tel quel (c est l image de la video) ;
+  // sans apercu a jour, Claude dessine au lancement.
+  drawImage: async ({ item, overlay }) => {
+    const format = drawingFormat(item, { overlay });
+    if (isDrawingFresh(item, { overlay })) return renderDrawingPng(item.drawing, format);
+    return (await drawAndRender({ description: item.drawingPrompt, format, withThumb: false })).png;
+  },
   generateStartImage,
   generateFaceClip,
   lipSync: lipSyncClip,
@@ -106,6 +114,12 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
     const imageFiles = {};
     for (let index = 0; index < segments.length; index += 1) {
       if (segments[index].kind !== 'image') continue;
+      if (segments[index].imageSource === 'claude') {
+        onStep(`dessin ${index + 1}`);
+        await deps.writeFile(file(`image-${index}.png`), await deps.drawImage({ item: segments[index], overlay: false }));
+        imageFiles[index] = file(`image-${index}.png`);
+        continue;
+      }
       onStep(`image ${index + 1}`);
       const inline = await deps.generateImage(buildImagePrompt(segments[index]), [], { aspectRatio: '9:16' });
       // L extension doit correspondre au contenu : ffmpeg choisit le decodeur d une image d apres elle.
@@ -253,14 +267,20 @@ export async function produceBrollVideo({ plan, persona = null, voiceId, strateg
         for (let k = 0; k < overlayJobs.length; k += 1) {
           const job = overlayJobs[k];
           onStep(`incrustation ${k + 1}/${overlayJobs.length}`);
-          const inline = await deps.generateImage(buildOverlayImagePrompt(job.imagePrompt), [], { aspectRatio: '1:1' });
-          const extension = /png/i.test(inline.mimeType || '') ? 'png' : /webp/i.test(inline.mimeType || '') ? 'webp' : 'jpg';
-          await deps.writeFile(file(`incrustation-${k}.${extension}`), Buffer.from(inline.data, 'base64'));
-          images.push(`incrustation-${k}.${extension}`);
+          if (job.imageSource === 'claude') {
+            await deps.writeFile(file(`incrustation-${k}.png`), await deps.drawImage({ item: job, overlay: true }));
+            images.push(`incrustation-${k}.png`);
+          } else {
+            const inline = await deps.generateImage(buildOverlayImagePrompt(job.imagePrompt), [], { aspectRatio: '1:1' });
+            const extension = /png/i.test(inline.mimeType || '') ? 'png' : /webp/i.test(inline.mimeType || '') ? 'webp' : 'jpg';
+            await deps.writeFile(file(`incrustation-${k}.${extension}`), Buffer.from(inline.data, 'base64'));
+            images.push(`incrustation-${k}.${extension}`);
+          }
           const phraseWords = absolute[job.index]?.length ? absolute[job.index] : [{ text: '', start: starts[job.index] || 0, end: starts[job.index] || 0 }];
-          windows.push(overlayWindow({ cue: job.cue, seconds: job.seconds, words: phraseWords, videoSeconds: total }));
+          // Plein ecran : l image couvre la video, la voix continue ; les sous-titres se taisent le temps de l image (elle porte deja le texte).
+          windows.push({ ...overlayWindow({ cue: job.cue, seconds: job.seconds, words: phraseWords, videoSeconds: total }), full: job.size === 'full' });
         }
-        const chunks = plan.subtitles ? chunkWords(absolute.flat()) : [];
+        const chunks = plan.subtitles ? silenceDuringFullOverlays(chunkWords(absolute.flat()), windows) : [];
         await deps.writeFile(file('sous-titres.ass'), buildAssFile({ chunks }));
         await fs.copyFile(resolvePath(process.cwd(), 'resources/faceless/fonts/InterTight.ttf'), file('InterTight.ttf'));
         await deps.runFfmpeg(buildLayerArgs({
@@ -302,7 +322,7 @@ export async function finalizeBroll(prisma, contentId, { video, plan, voiceId, v
     {
       generationModel: 'broll',
       // De quoi comprendre une video plus tard ; les fichiers intermediaires (clips, images, voix) ne sont PAS conserves.
-      renderSpec: { kind: RENDER_SPEC_KIND, specVersion: 1, plan, idea, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips, lipSyncClips, lipSyncFallbacks },
+      renderSpec: { kind: RENDER_SPEC_KIND, specVersion: 1, plan: planWithoutThumbs(plan), idea, voiceId, voiceMode, strategy, durations, estimate, faceClips, spokenClips, lipSyncClips, lipSyncFallbacks },
     },
   );
 }

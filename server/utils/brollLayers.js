@@ -110,7 +110,27 @@ export function overlayWindow({ cue, seconds, words, videoSeconds }) {
   return { start: Math.max(0, start), end, found: Boolean(hit) };
 }
 
-/** Graphe de filtres : incrustations (images 2, 3... en entrée) puis sous-titres. Pur. `windows` : [{ start, end }] dans l ordre des images. */
+/**
+ * Pur : les sous-titres se taisent pendant une image plein ecran (elle porte deja le texte). Un bloc qui commence
+ * avant la fenetre est raccourci, un bloc qui tombe dedans disparait, un bloc qui la chevauche entierement est coupe en deux.
+ */
+export function silenceDuringFullOverlays(chunks, windows) {
+  const full = (Array.isArray(windows) ? windows : []).filter((window) => window?.full);
+  if (!full.length) return chunks;
+  let pieces = (Array.isArray(chunks) ? chunks : []).map((chunk) => ({ ...chunk }));
+  for (const window of full) {
+    pieces = pieces.flatMap((chunk) => {
+      if (chunk.end <= window.start || chunk.start >= window.end) return [chunk];
+      const kept = [];
+      if (chunk.start < window.start - 0.05) kept.push({ ...chunk, end: window.start });
+      if (chunk.end > window.end + 0.05) kept.push({ ...chunk, start: window.end });
+      return kept;
+    });
+  }
+  return pieces;
+}
+
+/** Graphe de filtres : incrustations (images 2, 3... en entrée) puis sous-titres. Pur. `windows` : [{ start, end, full? }] dans l ordre des images. */
 export function buildLayerFilter({ windows, width = 720, height = 1280, subtitleFile = '', fontsDir = '' }) {
   const w = Math.round(width * OVERLAY_DEFAULTS.widthRatio);
   const x = Math.round(width * OVERLAY_DEFAULTS.leftRatio);
@@ -118,8 +138,11 @@ export function buildLayerFilter({ windows, width = 720, height = 1280, subtitle
   const parts = [];
   let last = '0:v';
   windows.forEach((window, index) => {
-    parts.push(`[${index + 1}:v]scale=${w}:-1,format=yuva420p[ov${index}]`);
-    parts.push(`[${last}][ov${index}]overlay=${x}:${y}:enable='between(t,${window.start.toFixed(3)},${window.end.toFixed(3)})'[v${index}]`);
+    // Plein ecran : l image (1080 x 1920) couvre toute la video.
+    parts.push(window.full
+      ? `[${index + 1}:v]scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height},format=yuva420p[ov${index}]`
+      : `[${index + 1}:v]scale=${w}:-1,format=yuva420p[ov${index}]`);
+    parts.push(`[${last}][ov${index}]overlay=${window.full ? '0:0' : `${x}:${y}`}:enable='between(t,${window.start.toFixed(3)},${window.end.toFixed(3)})'[v${index}]`);
     last = `v${index}`;
   });
   if (subtitleFile) parts.push(`[${last}]ass=${subtitleFile}${fontsDir ? `:fontsdir=${fontsDir}` : ''}[vout]`);

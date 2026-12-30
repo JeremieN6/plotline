@@ -1,6 +1,6 @@
 <template>
   <div class="font-ui">
-    <div class="flex items-baseline justify-between gap-3">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <label v-if="label" :for="forId" class="text-[13px] font-semibold text-ui-ink">{{ label }}</label>
       <slot name="meta" />
     </div>

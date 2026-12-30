@@ -1,3 +1,4 @@
+import { sanitizeFreeCss, sanitizeFreeHtml } from './facelessFree.js';
 import { stripDashPunctuation } from './textStyleRules.js';
 
 // Video B-roll : une voix off posee sur un montage de PLANS, chacun porte par une phrase.
@@ -15,6 +16,9 @@ export const BROLL_MAX_IMAGE_SEGMENTS = 8;
 export const BROLL_MAX_SAY = 180;
 export const BROLL_MAX_TOTAL_SAY = 1100;
 export const BROLL_MAX_PROMPT = 500;
+// Description FRANCAISE d une image dessinee par Claude : elle porte le texte exact a afficher, donc plus longue.
+export const BROLL_MAX_DRAWING_PROMPT = 800;
+const MAX_THUMB = 60000;
 export const BROLL_MAX_ACTION = 200;
 export const BROLL_MAX_SPOKEN_SEGMENTS = 3;
 export const BROLL_MAX_LIPSYNC_SEGMENTS = 3;
@@ -38,6 +42,14 @@ export const BROLL_MOTIONS = {
   pan_up: 'Glissement vers le haut',
 };
 const MOTION_ROTATION = Object.keys(BROLL_MOTIONS);
+// Choix manuel seulement (jamais dans la rotation ni dans les propositions de Claude) : une image dessinee avec du texte se lit mal quand elle bouge.
+export const BROLL_NO_MOTION = 'none';
+export const BROLL_MOTION_CHOICES = { ...BROLL_MOTIONS, [BROLL_NO_MOTION]: 'Aucun mouvement' };
+
+// Source d une image : l IA d images (defaut) ou un dessin de Claude (HTML + CSS rendu en image par le navigateur du serveur).
+export const BROLL_IMAGE_SOURCES = { ai: 'IA d’images', claude: 'Dessinée par Claude' };
+// Formats d un dessin : plan image (et incrustation plein ecran) = 1080 x 1920, petite incrustation = carre.
+export const BROLL_DRAWING_FORMATS = { story: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } };
 
 // Une voix francaise lit ~20 caracteres par seconde (mesure) : 17 est une estimation prudente, c est un MAJORANT du cout.
 export const SPEECH_CHARS_PER_SECOND = 17;
@@ -50,6 +62,9 @@ export const BROLL_COST = {
   faceClipFixed: 0.01,
   startImage: 0.14,
   image: 0.05,
+  // Un dessin de Claude : un appel texte (quelques milliers de jetons) puis un rendu local gratuit. Tarif INDICATIF
+  // (3 $ / 15 $ par million de jetons, a verifier) : la route d apercu renvoie les jetons reels de chaque appel.
+  drawing: 0.02,
   // Un plan parle depasse souvent un peu sa phrase estimee : marge payee en plus (secondes).
   spokenMarginSeconds: 1,
   // Synchro labiale Kling : tarif NON verifie (a lire dans la console Kling apres le premier essai : `final_unit_deduction`).
@@ -70,7 +85,45 @@ const clip = (value, max) => String(value ?? '').replace(/\s+/g, ' ').trim().sli
 const round2 = (value) => Math.round(value * 100) / 100;
 
 function normalizeMotion(value, fallback) {
-  return Object.hasOwn(BROLL_MOTIONS, value) ? value : fallback;
+  return Object.hasOwn(BROLL_MOTION_CHOICES, value) ? value : fallback;
+}
+
+/** Format du dessin d un plan image ou d une incrustation (`size`). Pur. */
+export function drawingFormat(item, { overlay = false } = {}) {
+  return overlay && item?.size !== 'full' ? 'square' : 'story';
+}
+
+/** Cle d un dessin : le format ET la description qui l ont produit. Une cle differente = apercu perime. Pur. */
+export const drawingSourceKey = (format, prompt) => `${format}|${String(prompt || '').replace(/\s+/g, ' ').trim()}`;
+
+/** Pur : le dessin enregistre correspond-il a la description et au format actuels ? */
+export function isDrawingFresh(item, { overlay = false } = {}) {
+  const drawing = item?.drawing;
+  if (item?.imageSource !== 'claude' || !drawing?.html) return false;
+  return drawing.source === drawingSourceKey(drawingFormat(item, { overlay }), item.drawingPrompt);
+}
+
+/** Dessin nettoye : le HTML et le CSS repassent par les listes blanches de la video faceless (rien d executable). Ne leve jamais. */
+export function sanitizeDrawing(raw) {
+  const html = sanitizeFreeHtml(raw?.html).trim();
+  if (!html) return null;
+  const thumb = typeof raw?.thumb === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(raw.thumb) && raw.thumb.length <= MAX_THUMB ? raw.thumb : '';
+  return { html, css: sanitizeFreeCss(raw?.css), source: clip(raw?.source, BROLL_MAX_DRAWING_PROMPT + 20), ...(thumb ? { thumb } : {}) };
+}
+
+/** Champs de source d image communs aux plans image et aux incrustations. Rien n est ajoute pour « IA d images » (anciens plans identiques). */
+function sanitizeImageSource(item, { overlay = false } = {}) {
+  const claude = item?.imageSource === 'claude';
+  const drawingPrompt = clip(item?.drawingPrompt, BROLL_MAX_DRAWING_PROMPT);
+  const drawing = sanitizeDrawing(item?.drawing);
+  // Changer de source n efface rien : la description francaise et le dessin restent dans le plan quand on repasse a « IA d images ».
+  if (!claude && !drawingPrompt && !drawing) return {};
+  return {
+    ...(claude ? { imageSource: 'claude' } : {}),
+    drawingPrompt,
+    ...(claude && overlay && item?.size === 'full' ? { size: 'full' } : {}),
+    ...(drawing ? { drawing } : {}),
+  };
 }
 
 /** Incrustations d un plan visage : petites images posees sur la video au moment d un mot. Ne leve jamais. */
@@ -79,6 +132,7 @@ export function sanitizeOverlays(raw) {
     cue: clip(item?.cue, 40),
     imagePrompt: clip(item?.imagePrompt, BROLL_MAX_PROMPT),
     seconds: Math.min(4, Math.max(1.5, Number(item?.seconds) || 2.4)),
+    ...sanitizeImageSource(item, { overlay: true }),
   }));
 }
 
@@ -114,7 +168,7 @@ export function sanitizeBrollPlan(raw) {
     const motion = normalizeMotion(item?.motion, fallback);
     imageCount += 1;
     lastMotion = motion;
-    segments.push({ kind, say, motion, imagePrompt: clip(item?.imagePrompt, BROLL_MAX_PROMPT) });
+    segments.push({ kind, say, motion, imagePrompt: clip(item?.imagePrompt, BROLL_MAX_PROMPT), ...sanitizeImageSource(item) });
   }
 
   return {
@@ -155,12 +209,16 @@ export function validateBrollPlan(plan, { hasFaceRef = false } = {}) {
     if (!String(segment?.say || '').trim()) errors.push(`Plan ${number} : écris la phrase dite.`);
     if (segment?.kind === 'face') {
       (segment.overlays || []).forEach((overlay, k) => {
-        if (!String(overlay?.imagePrompt || '').trim()) errors.push(`Plan ${number}, incrustation ${k + 1} : décris l’image.`);
+        const text = overlay?.imageSource === 'claude' ? overlay?.drawingPrompt : overlay?.imagePrompt;
+        if (!String(text || '').trim()) errors.push(`Plan ${number}, incrustation ${k + 1} : décris l’image.`);
       });
     }
     if (segment?.kind === 'face' && segment?.speech === 'lipsync' && String(segment?.say || '').length < 25) errors.push(`Plan ${number} : une phrase synchronisée doit durer au moins 2 s à voix haute (environ 25 caractères), Kling refuse moins.`);
     if (segment?.kind === 'face' && segment?.model === 'kling') errors.push(`Plan ${number} : Kling n’est pas encore branché, choisis Omni Flash.`);
-    if (segment?.kind === 'image' && !String(segment?.imagePrompt || '').trim()) errors.push(`Plan ${number} : décris l’image à générer.`);
+    if (segment?.kind === 'image') {
+      const drawn = segment?.imageSource === 'claude';
+      if (!String((drawn ? segment?.drawingPrompt : segment?.imagePrompt) || '').trim()) errors.push(`Plan ${number} : ${drawn ? 'décris l’image à dessiner' : 'décris l’image à générer'}.`);
+    }
   });
 
   const total = segments.reduce((sum, segment) => sum + String(segment?.say || '').length, 0);
@@ -266,8 +324,12 @@ export function estimateBrollCost(plan, { strategy = 'single', durations = null,
   const spoken = planSpokenClips(plan);
   const lipSync = planLipSyncClips(plan, effective);
   const klingVoice = planKlingVoiceClips(plan);
-  const overlays = segments.reduce((sum, segment) => sum + (segment.kind === 'face' ? (segment.overlays || []).length : 0), 0);
-  const images = segments.filter((segment) => segment.kind === 'image').length + overlays;
+  const overlayItems = segments.flatMap((segment) => (segment.kind === 'face' ? (segment.overlays || []).map((item) => ({ overlay: true, item })) : []));
+  const overlays = overlayItems.length;
+  const slots = [...segments.filter((segment) => segment.kind === 'image').map((item) => ({ overlay: false, item })), ...overlayItems];
+  // Un dessin dont l apercu est a jour est deja paye : il n est pas redessine au lancement.
+  const drawings = slots.filter((slot) => slot.item.imageSource === 'claude' && !isDrawingFresh(slot.item, { overlay: slot.overlay })).length;
+  const images = slots.filter((slot) => slot.item.imageSource !== 'claude').length;
 
   const price = (seconds) => seconds * BROLL_COST.faceClipPerSecond + BROLL_COST.faceClipFixed;
   const faceClips = clips.reduce((sum, clipInfo) => sum + price(clipInfo.seconds), 0);
@@ -279,6 +341,7 @@ export function estimateBrollCost(plan, { strategy = 'single', durations = null,
   // Une image de depart importee ne coute rien.
   const startImage = !startImageProvided && (clips.length || spoken.length || lipSync.length || klingVoice.length) ? BROLL_COST.startImage : 0;
   const imageCost = images * BROLL_COST.image;
+  const drawingCost = drawings * BROLL_COST.drawing;
   return {
     seconds: round2(effective.reduce((sum, value) => sum + value, 0)),
     faceClipCount: clips.length + spoken.length + lipSync.length + klingVoice.length,
@@ -288,9 +351,10 @@ export function estimateBrollCost(plan, { strategy = 'single', durations = null,
     lipSyncCount: lipSync.length,
     spokenCount: spoken.length,
     imageCount: images,
+    drawingCount: drawings,
     overlayCount: overlays,
-    parts: { faceClips: round2(faceClips + spokenClips), spokenClips: round2(spokenClips), lipSync: round2(lipSyncCost), klingVoice: round2(klingVoiceCost), startImage: round2(startImage), images: round2(imageCost) },
-    usd: round2(faceClips + spokenClips + lipSyncCost + klingVoiceCost + startImage + imageCost),
+    parts: { faceClips: round2(faceClips + spokenClips), spokenClips: round2(spokenClips), lipSync: round2(lipSyncCost), klingVoice: round2(klingVoiceCost), startImage: round2(startImage), images: round2(imageCost), drawings: round2(drawingCost) },
+    usd: round2(faceClips + spokenClips + lipSyncCost + klingVoiceCost + startImage + imageCost + drawingCost),
   };
 }
 
@@ -309,4 +373,37 @@ export function starterBrollPlan({ hasFaceRef = true } = {}) {
 /** Texte dit en une seule chaine (journal, legende de repli). */
 export function spokenText(plan) {
   return (plan?.segments || []).map((segment) => String(segment.say || '').trim()).filter(Boolean).join(' ');
+}
+
+/** Plan sans le poids des dessins (HTML, CSS, vignette) : ce que Claude lit quand il revise un plan. Pur. */
+export function planForClaude(plan) {
+  const strip = (item) => {
+    if (!item || typeof item !== 'object' || !item.drawing) return item;
+    const { drawing, ...rest } = item;
+    return rest;
+  };
+  return { ...plan, segments: (plan?.segments || []).map((segment) => ({ ...strip(segment), ...(segment.overlays ? { overlays: segment.overlays.map(strip) } : {}) })) };
+}
+
+/** Pur : remet les dessins d un ancien plan sur un plan revise quand l image n a pas change (meme type, meme description, meme format). */
+export function restoreDrawings(revised, previous) {
+  const old = previous?.segments || [];
+  const keep = (next, prior, overlay) => (next?.imageSource === 'claude' && prior?.drawing && prior.drawingPrompt === next.drawingPrompt && drawingFormat(prior, { overlay }) === drawingFormat(next, { overlay }) ? { ...next, drawing: prior.drawing } : next);
+  const segments = (revised?.segments || []).map((segment, index) => {
+    const before = old[index];
+    if (!before || before.kind !== segment.kind) return segment;
+    if (segment.kind === 'face') return { ...segment, overlays: (segment.overlays || []).map((overlay, k) => keep(overlay, before.overlays?.[k], true)) };
+    return keep(segment, before, false);
+  });
+  return { ...revised, segments };
+}
+
+/** Pur : plan a enregistrer avec la video, sans les vignettes d apercu (le HTML et le CSS suffisent a comprendre le dessin). */
+export function planWithoutThumbs(plan) {
+  const strip = (item) => {
+    if (!item?.drawing?.thumb) return item;
+    const { thumb, ...drawing } = item.drawing;
+    return { ...item, drawing };
+  };
+  return { ...plan, segments: (plan?.segments || []).map((segment) => ({ ...strip(segment), ...(segment.overlays ? { overlays: segment.overlays.map(strip) } : {}) })) };
 }

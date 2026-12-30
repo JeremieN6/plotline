@@ -1,5 +1,5 @@
 import { MAX_BROLL_IDEA, MAX_BROLL_INSTRUCTION, generateBrollPlan } from '../../utils/brollPlanGenerator.js';
-import { estimateBrollCost, sanitizeBrollPlan } from '../../utils/brollPlan.js';
+import { estimateBrollCost, planForClaude, restoreDrawings, sanitizeBrollPlan } from '../../utils/brollPlan.js';
 import { loadPersonaStyle } from '../../utils/facelessStyleStore.js';
 
 // Video B-roll, etape « plan » : Claude CHALLENGE l idee puis ecrit le plan (ou le revise sur consigne).
@@ -33,14 +33,17 @@ export default defineEventHandler(async (event) => {
   const hasFaceRef = Boolean(persona?.faceRefPath);
 
   try {
+    const previous = hasPlan ? sanitizeBrollPlan(body.plan) : null;
     const answer = await generateBrollPlan({
       idea,
       direction: String(body?.direction || '').slice(0, 800),
-      plan: hasPlan ? sanitizeBrollPlan(body.plan) : null,
+      // Claude ne lit pas le poids des dessins (HTML, CSS, vignette) ; ceux dont l image n a pas change sont remis ensuite.
+      plan: previous ? planForClaude(previous) : null,
       instruction,
       persona,
       hasFaceRef,
     });
+    if (previous) answer.plan = restoreDrawings(answer.plan, previous);
     return { ...answer, hasFaceRef, estimate: estimateBrollCost(answer.plan) };
   } catch (error) {
     console.warn('[broll] plan impossible', error?.message);

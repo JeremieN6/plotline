@@ -52,17 +52,26 @@
           <button
             v-else
             type="button"
-            role="menuitem"
+            :role="selectable ? 'menuitemradio' : 'menuitem'"
+            :aria-checked="selectable ? (item.key === selectedKey ? 'true' : 'false') : undefined"
             data-menu-item
             :disabled="item.disabled"
             class="flex min-h-[44px] w-full items-center gap-2 rounded-[8px] px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none disabled:cursor-not-allowed disabled:text-ui-ink-muted"
             :class="item.danger
               ? 'text-ui-danger-ink hover:bg-ui-danger-soft focus-visible:bg-ui-danger-soft'
-              : 'text-ui-ink hover:bg-ui-subtle focus-visible:bg-ui-subtle'"
+              : selectable && item.key === selectedKey
+                ? 'bg-ui-accent-soft text-ui-ink focus-visible:bg-ui-accent-soft'
+                : 'text-ui-ink hover:bg-ui-subtle focus-visible:bg-ui-subtle'"
             @click="select(item)"
           >
-            <span class="min-w-0 flex-1">{{ item.label }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block" :class="item.description ? 'font-medium' : ''">{{ item.label }}</span>
+              <span v-if="item.description" class="mt-0.5 block text-xs font-normal text-ui-ink-muted">{{ item.description }}</span>
+            </span>
             <span v-if="item.hint" class="shrink-0 text-xs text-ui-ink-muted">{{ item.hint }}</span>
+            <svg v-if="selectable && item.key === selectedKey" class="h-4 w-4 shrink-0 text-ui-accent" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="m3.5 8.5 3 3 6-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
         </template>
       </div>
@@ -71,10 +80,12 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 // Menu d actions (bouton « ⋯ » ou autre declencheur). Fleches, Debut, Fin, Echap et clic exterieur.
-// `items` : { key, label, danger?, disabled?, hint?, to?, separator? }. `select` renvoie l entree choisie.
+// `items` : { key, label, description?, danger?, disabled?, hint?, to?, separator? }. `select` renvoie l entree choisie.
+// `selectedKey` (meme avec une valeur vide) rend le menu a choix unique : role menuitemradio, aria-checked, coche et fond doux
+// sur l entree choisie. `description` : petite ligne d aide sous le libelle.
 // Une entree `to` est un lien (ex. « Connecter dans les parametres »).
 // Position : sous le declencheur, aligne a droite ou a gauche ; au-dessus s il n y a pas la place en bas ; toujours
 // dans l ecran. Un defilement ou un redimensionnement ferme le menu (il serait sinon decale de son declencheur).
@@ -85,7 +96,10 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   // Remplace l apparence du declencheur (ex. fleche d un bouton scinde).
   triggerClass: { type: String, default: '' },
+  // Menu a choix unique : cle de l entree choisie. `undefined` (defaut) = menu d actions habituel.
+  selectedKey: { type: String, default: undefined },
 })
+const selectable = computed(() => props.selectedKey !== undefined)
 const emit = defineEmits(['select'])
 
 const GAP = 4

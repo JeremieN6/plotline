@@ -32,6 +32,7 @@ export function buildBrollSystemPrompt({ persona = null, hasFaceRef = false } = 
     '- BUDGET : chaque seconde de plan visage coute ~0,07 $ et chaque image ~0,05 $. Vise MOINS DE 1 $ : 5 a 6 plans, 3 plans visage au plus (ils sont courts, 2 a 3 secondes), le reste en images. Ne propose jamais 8 plans ni plus de 22 secondes.',
     '- Ouvre sur une accroche forte (un plan visage si possible), termine sur une invitation ou une question. Pas deux plans visage de suite.',
     '- Chaque image illustre litteralement ce que dit la phrase du plan, au moment ou elle est dite.',
+    '- Si le PLAN ACTUEL porte "imageSource", "drawingPrompt" ou "size" sur une image ou une incrustation, c est le choix manuel du createur (image dessinee a la main, hors IA d images) : recopie ces champs tels quels et ne les invente jamais.',
     '- "caption" : legende de publication, 2 a 3 lignes, sans hashtag.',
     ...TEXT_STYLE_PROMPT_LINES,
     '',

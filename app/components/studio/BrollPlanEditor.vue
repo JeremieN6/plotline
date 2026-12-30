@@ -78,24 +78,42 @@
         </UiField>
 
         <div v-if="segment.kind === 'face'" class="space-y-2">
-          <div v-for="(overlay, k) in segment.overlays || []" :key="k" class="grid gap-2 rounded-ui-ctl border border-ui-line-soft p-3 sm:grid-cols-[1fr_2fr_auto]">
+          <div
+            v-for="(overlay, k) in segment.overlays || []"
+            :key="k"
+            class="grid gap-2 rounded-ui-ctl border border-ui-line-soft p-3"
+            :class="overlay.imageSource === 'claude' ? 'grid-cols-[1fr_auto]' : 'sm:grid-cols-[1fr_2fr_auto]'"
+          >
             <UiField :label="`Incrustation ${k + 1} : mot déclencheur`" :for-id="`broll-ov-cue-${index}-${k}`" hint="Un mot de la phrase. Vide = au début.">
               <UiInput :id="`broll-ov-cue-${index}-${k}`" :model-value="overlay.cue" @update:model-value="setOverlay(index, k, 'cue', $event)" />
             </UiField>
-            <UiField label="Image (en anglais, objet ou décor, jamais de personne)" :for-id="`broll-ov-img-${index}-${k}`">
-              <UiInput :id="`broll-ov-img-${index}-${k}`" :model-value="overlay.imagePrompt" @update:model-value="setOverlay(index, k, 'imagePrompt', $event)" />
-            </UiField>
+            <!-- Image dessinée par Claude : la ligne se réorganise, la description passe en pleine largeur sous le mot déclencheur. -->
+            <StudioBrollImageSource
+              :class="overlay.imageSource === 'claude' ? 'order-last col-span-full' : ''"
+              variant="overlay"
+              :item="overlay"
+              label="Image (en anglais, objet ou décor, jamais de personne)"
+              :field-id="`broll-ov-img-${index}-${k}`"
+              @patch="patchOverlay(index, k, $event)"
+              @source="setOverlaySource(index, k, $event)"
+            />
             <div class="flex items-end"><UiButton variant="ghost" size="sm" @click="removeOverlay(index, k)">Retirer</UiButton></div>
           </div>
           <UiButton v-if="(segment.overlays || []).length < maxOverlaysPerSegment" variant="ghost" size="sm" @click="addOverlay(index)">Ajouter une petite image par-dessus (environ 0,05 $)</UiButton>
         </div>
 
         <template v-else>
-          <UiField label="Image à générer (en anglais)" :for-id="`broll-image-${index}`" hint="Un objet ou un décor concret. Jamais de personne, de texte ni de logo : le modèle les dessine mal.">
-            <UiTextarea :id="`broll-image-${index}`" :model-value="segment.imagePrompt" :rows="2" :maxlength="maxPrompt" @update:model-value="setSegment(index, 'imagePrompt', $event)" />
-          </UiField>
+          <StudioBrollImageSource
+            variant="plan"
+            :item="segment"
+            label="Image à générer (en anglais)"
+            hint="Un objet ou un décor concret. Jamais de personne, de texte ni de logo : le modèle les dessine mal."
+            :field-id="`broll-image-${index}`"
+            @patch="patchSegment(index, $event)"
+            @source="setSegmentSource(index, $event)"
+          />
           <UiField label="Mouvement" :for-id="`broll-motion-${index}`">
-            <UiSelect :id="`broll-motion-${index}`" :model-value="segment.motion" :options="motionOptions" @update:model-value="setSegment(index, 'motion', $event)" />
+            <UiSelect :id="`broll-motion-${index}`" :model-value="segment.motion" :options="motionOptions" @update:model-value="setMotion(index, $event)" />
           </UiField>
         </template>
       </li>
@@ -110,7 +128,7 @@
 </template>
 
 <script setup>
-import { BROLL_FACE_MODELS, BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_PROMPT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTIONS, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
+import { BROLL_FACE_MODELS, BROLL_MAX_OVERLAYS_PER_SEGMENT, BROLL_MAX_SAY, BROLL_MAX_SEGMENTS, BROLL_MOTION_CHOICES, BROLL_NO_MOTION, BROLL_SPEECH_MODES, estimateSegmentSeconds } from '~~/server/utils/brollPlan.js'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -120,14 +138,13 @@ const emit = defineEmits(['update:modelValue'])
 
 const maxSay = BROLL_MAX_SAY
 const maxOverlaysPerSegment = BROLL_MAX_OVERLAYS_PER_SEGMENT
-const maxPrompt = BROLL_MAX_PROMPT
 const kindOptions = [
   { value: 'face', label: 'Visage' },
   { value: 'image', label: 'Image' },
 ]
 const speechOptions = Object.entries(BROLL_SPEECH_MODES).map(([value, label]) => ({ value, label }))
 const modelOptions = Object.entries(BROLL_FACE_MODELS).map(([value, label]) => ({ value, label }))
-const motionOptions = Object.entries(BROLL_MOTIONS).map(([value, label]) => ({ value, label }))
+const motionOptions = Object.entries(BROLL_MOTION_CHOICES).map(([value, label]) => ({ value, label }))
 const atLimit = computed(() => props.modelValue.segments.length >= BROLL_MAX_SEGMENTS)
 
 const seconds = (segment) => estimateSegmentSeconds(segment.say).toFixed(1)
@@ -162,9 +179,46 @@ function move(index, delta) {
   })
 }
 const setOverlay = (index, k, key, value) => update((plan) => { plan.segments[index].overlays[k][key] = value })
+
+// Un patch venu de BrollImageSource : une valeur indéfinie retire le champ (ex. taille « Petite » = pas de champ).
+function applyPatch(target, patch) {
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) delete target[key]
+    else target[key] = value
+  }
+}
+const patchSegment = (index, patch) => update((plan) => applyPatch(plan.segments[index], patch))
+const patchOverlay = (index, k, patch) => update((plan) => applyPatch(plan.segments[index].overlays[k], patch))
+
+// Mouvement : « Aucun mouvement » est préselectionné avec une image dessinée tant que le mouvement n'a pas été touché
+// (un texte qui glisse se lit mal). C'est un défaut, jamais une suggestion de source.
+const motionTouched = new Set()
+function setMotion(index, motion) {
+  motionTouched.add(index)
+  setSegment(index, 'motion', motion)
+}
+function setSegmentSource(index, source) {
+  update((plan) => {
+    const segment = plan.segments[index]
+    if (source === 'claude') {
+      segment.imageSource = 'claude'
+      if (!motionTouched.has(index)) segment.motion = BROLL_NO_MOTION
+    } else {
+      delete segment.imageSource
+      if (!motionTouched.has(index) && segment.motion === BROLL_NO_MOTION) segment.motion = 'pan_right'
+    }
+  })
+}
+function setOverlaySource(index, k, source) {
+  update((plan) => {
+    const overlay = plan.segments[index].overlays[k]
+    if (source === 'claude') overlay.imageSource = 'claude'
+    else delete overlay.imageSource
+  })
+}
 const addOverlay = (index) => update((plan) => { plan.segments[index].overlays = [...(plan.segments[index].overlays || []), { cue: '', imagePrompt: '', seconds: 2.4 }] })
 const removeOverlay = (index, k) => update((plan) => { plan.segments[index].overlays.splice(k, 1) })
-const remove = (index) => update((plan) => { plan.segments.splice(index, 1) })
+const remove = (index) => { motionTouched.clear(); update((plan) => { plan.segments.splice(index, 1) }) }
 function add(kind) {
   update((plan) => {
     plan.segments.push(kind === 'face'
