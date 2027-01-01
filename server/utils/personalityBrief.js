@@ -35,6 +35,7 @@ const LINES = [
   { label: 'Mots à NE JAMAIS employer', block: 'voice', key: 'bannedWords', type: 'list', priority: 3 },
   // Les lignes rouges sont des interdits : elles passent avant les piliers et la promesse.
   { label: 'À éviter absolument', block: 'editorial', key: 'redLines', type: 'list', priority: 4 },
+  { label: 'Public visé', block: 'editorial', key: 'audience', type: 'text', priority: 4.5 },
   { label: 'Piliers de contenu', block: 'editorial', key: 'contentPillars', type: 'list', priority: 9 },
   { label: 'Promesse faite à l audience', block: 'editorial', key: 'promise', type: 'text', priority: 10 },
 ];

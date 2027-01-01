@@ -277,6 +277,16 @@ export function buildProfileConstraints(profile) {
   return lines;
 }
 
+// Une niche choisie a la creation ne remplit que ces deux champs : ce n est pas encore une personnalite.
+const NICHE_FIELDS = new Set(['editorial.audience', 'editorial.contentPillars']);
+
+/** Pur : vrai si la fiche contient autre chose que le public et les themes venus du choix de la niche. */
+export function hasWrittenPersonality(stored) {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return false;
+  return Object.entries(stored.blocks || {}).some(([blockKey, fields]) => (
+    Object.keys(fields || {}).some((fieldKey) => !NICHE_FIELDS.has(fieldId(blockKey, fieldKey)))));
+}
+
 /**
  * Resume d un profil pour la liste de l ecran admin : a-t-il deja une
  * personnalite enregistree, et quelles plateformes a-t-il connectees (pour
@@ -287,8 +297,7 @@ export function summarizeProfileForPersonality(profile) {
   if (String(profile?.instagramAccountId || '').trim()) platforms.push('instagram');
   if (profile?.twitterConnected === true) platforms.push('x');
   const stored = profile?.personality;
-  const hasPersonality = Boolean(stored) && typeof stored === 'object' && !Array.isArray(stored)
-    && Object.values(stored.blocks || {}).some((fields) => fields && Object.keys(fields).length > 0);
+  const hasPersonality = hasWrittenPersonality(stored);
   return {
     id: profile?.id,
     name: profile?.name,

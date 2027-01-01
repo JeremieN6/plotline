@@ -15,6 +15,7 @@ import {
   fieldId,
   getAdminGuardStatus,
   getKindBlocks,
+  hasWrittenPersonality,
   mergePersonality,
   normalizeKind,
   stripColumnFields,
@@ -129,7 +130,7 @@ export async function handleGetProfilePersonality(event) {
 
   return {
     kind,
-    hasStored: Boolean(profile.personality),
+    hasStored: hasWrittenPersonality(profile.personality),
     personality: mergePersonality(profile.personality || null, null, fromColumns, kind),
     readOnlyFields: Object.entries(fromColumns).flatMap(([blockKey, fields]) =>
       Object.keys(fields).map((fieldKey) => fieldId(blockKey, fieldKey))),

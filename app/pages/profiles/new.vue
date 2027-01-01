@@ -1,369 +1,219 @@
 <template>
-  <div class="page">
-    <div class="card">
-      <button
-        type="button"
-        class="close-btn"
-        @click="cancelWizard"
-      >
-        ✕
-      </button>
-
-      <div class="progress-wrap">
-        <div class="progress-track"></div>
-        <div class="progress-fill" :style="{ width: filledWidth }"></div>
-        <div class="steps" :style="{ gridTemplateColumns: `repeat(${totalSteps}, minmax(0, 1fr))` }">
-          <div
+  <div class="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-ui-ink/40 p-3 font-ui text-ui-ink sm:p-5">
+    <div class="relative m-auto w-full max-w-[760px] rounded-ui-card border border-ui-line bg-ui-surface p-5 shadow-2xl sm:p-7">
+      <div class="flex items-start justify-between gap-3">
+        <ol class="flex flex-1 flex-wrap gap-x-5 gap-y-2" aria-label="Étapes">
+          <li
             v-for="item in stepItems"
             :key="item.id"
-            class="step-bubble"
-            :class="{ active: step === item.id }"
+            class="flex items-center gap-2 text-[13px]"
+            :class="step === item.id ? 'font-semibold text-ui-ink' : 'text-ui-ink-muted max-sm:hidden'"
+            :aria-current="step === item.id ? 'step' : undefined"
           >
-            <span class="circle">{{ item.id }}</span>
-            <span class="step-label">{{ item.label }}</span>
-          </div>
-        </div>
+            <span
+              class="inline-flex h-6 w-6 items-center justify-center rounded-full font-ui-mono text-xs font-medium"
+              :class="step === item.id ? 'bg-ui-accent text-white' : step > item.id ? 'bg-ui-success-soft text-ui-success-ink' : 'bg-ui-subtle text-ui-ink-muted'"
+            >{{ item.id }}</span>
+            {{ item.label }}
+            <span v-if="step === item.id" class="font-ui-mono text-xs font-medium text-ui-ink-muted sm:hidden">{{ step }} / {{ totalSteps }}</span>
+          </li>
+        </ol>
+        <UiIconButton label="Fermer" class="-mr-2 -mt-2 shrink-0" @click="cancelWizard">
+          <svg class="h-4 w-4" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </UiIconButton>
       </div>
 
-      <h2 class="title">{{ stepTitle }}</h2>
-      <p class="subtitle">{{ stepSubtitle }}</p>
+      <h1 class="mt-5 text-2xl font-bold tracking-[-0.01em] text-ui-ink">{{ stepTitle }}</h1>
+      <p class="mt-1 text-sm text-ui-ink-2">{{ stepSubtitle }}</p>
 
-      <div class="content">
-        <div v-if="step === 1" class="step-content">
-          <!-- Type de profil -->
-          <div class="field-group">
-            <label class="field-label">Type de profil</label>
-            <div class="profile-type-grid">
-              <button
-                v-for="t in profileTypes"
-                :key="t.value"
-                type="button"
-                class="profile-type-card"
-                :class="{ selected: form.profileType === t.value }"
-                @click="form.profileType = t.value"
-              >
-                <span class="pt-icon">{{ t.icon }}</span>
-                <span class="pt-label">{{ t.label }}</span>
-                <span class="pt-hint">{{ t.hint }}</span>
-              </button>
-            </div>
-          </div>
+      <div class="mt-6">
+        <!-- Étape 1 : identité -->
+        <div v-if="step === 1" class="grid gap-5">
+          <UiField label="Type de profil" :hint="profileTypeHint">
+            <UiSegmented v-model="form.profileType" :options="profileTypes" label="Type de profil" :disabled="nicheLoading" />
+          </UiField>
 
-          <label class="field-label">{{ nameLabel }}</label>
-          <input v-model="form.name" class="input" :placeholder="namePlaceholder" />
+          <UiField :label="nameLabel" for-id="new-name">
+            <UiInput id="new-name" v-model="form.name" :placeholder="namePlaceholder" />
+          </UiField>
 
-          <label class="field-label">Niche</label>
-          <input v-model="form.niche" class="input" :placeholder="nichePlaceholder" />
-
-          <label class="field-label">Style</label>
-          <input v-model="form.style" class="input" :placeholder="stylePlaceholder" />
-
-          <div v-if="form.profileType === 'persona' && brandProfiles.length" class="field-group">
-            <label class="field-label">Marques représentées (optionnel)</label>
-            <div ref="brandSelectRef" class="brand-select">
-              <button
-                type="button"
-                class="brand-trigger"
-                :class="{ open: brandMenuOpen }"
-                @click="brandMenuOpen = !brandMenuOpen"
-              >
-                <span class="brand-trigger-text" :class="{ placeholder: !form.brandIds.length }">
-                  {{ brandSelectionLabel }}
-                </span>
-                <span class="brand-caret" :class="{ open: brandMenuOpen }">▾</span>
-              </button>
-
-              <div v-if="brandMenuOpen" class="brand-menu">
-                <button
-                  v-for="brand in brandProfiles"
-                  :key="brand.id"
-                  type="button"
-                  class="brand-option"
-                  :class="{ selected: form.brandIds.includes(brand.id) }"
-                  @click="toggleBrand(brand.id)"
-                >
-                  <span class="brand-check" :class="{ checked: form.brandIds.includes(brand.id) }">
-                    <span v-if="form.brandIds.includes(brand.id)">✓</span>
-                  </span>
-                  <span class="brand-option-name">{{ brand.name }}</span>
-                </button>
-              </div>
-            </div>
-            <p class="brand-hint">Un même persona peut représenter plusieurs marques.</p>
-          </div>
-
-          <!-- Genre et silhouette : persona uniquement -->
-          <div v-if="form.profileType === 'persona'" class="field-group">
-            <label class="field-label">Genre</label>
-            <div class="pill-row">
-              <button
-                type="button"
-                class="pill"
-                :class="{ selected: form.gender === 'FEMALE' }"
-                @click="setGender('FEMALE')"
-              >
-                Femme
-              </button>
-              <button
-                type="button"
-                class="pill"
-                :class="{ selected: form.gender === 'MALE' }"
-                @click="setGender('MALE')"
-              >
-                Homme
-              </button>
-            </div>
-          </div>
-
-          <div v-if="form.profileType === 'persona'" class="field-group">
-            <label class="field-label">Silhouette</label>
-            <select v-model="form.silhouette" class="input">
-              <option v-for="option in silhouetteOptions" :key="option.value" :value="option.value">
-                {{ option.label }}{{ option.isDefault ? ' (par defaut)' : '' }}
-              </option>
-            </select>
-            <p class="silhouette-description">{{ selectedSilhouetteDescription }}</p>
-            <p v-if="step1ValidationMessage" class="step1-hint">{{ step1ValidationMessage }}</p>
-          </div>
-        </div>
-
-        <div v-if="step === 2 && form.profileType === 'persona'" class="step-content">
-          <p class="step2-description">
-            L'image de référence fixe le visage de ton influenceuse pour toujours. Toutes tes générations futures
-            utiliseront ce visage.
-          </p>
-
-          <label class="field-label">Upload une photo source (visage dégagé, cadrage buste minimum)</label>
-          <div
-            class="dropzone"
-            :class="{ dragging: isDragging, invalid: fileError }"
-            @dragenter.prevent="isDragging = true"
-            @dragover.prevent="isDragging = true"
-            @dragleave.prevent="isDragging = false"
-            @drop.prevent="onDrop"
-          >
-            <input
-              ref="fileInputRef"
-              type="file"
-              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
-              class="hidden-input"
-              @change="onFileSelect"
-            />
-
-            <div class="drop-content">
-              <p class="drop-title">Glisse ta photo ici</p>
-              <p class="drop-subtitle">ou</p>
-              <button type="button" class="btn secondary" @click="openFilePicker">Choisir un fichier</button>
-            </div>
-          </div>
-
-          <div v-if="sourcePreviewUrl" class="source-preview-wrap">
-            <img :src="sourcePreviewUrl" alt="Photo source" class="source-preview" />
-          </div>
-
-          <div v-if="fileError" class="error">{{ fileError }}</div>
-          <div class="prompt-editor">
-            <div class="base-prompt">{{ basePrompt }}</div>
-
-            <div class="personalization">
-              <h3 class="prompt-section-title">Personnalisation</h3>
-
-              <div class="field-group">
-                <label class="field-label">Couleur des yeux</label>
-                <div class="pill-row">
-                  <button
-                    v-for="option in eyeColorOptions"
-                    :key="option"
-                    type="button"
-                    class="pill"
-                    :class="{ selected: personalization.eyeColor === option }"
-                    @click="setEyeColor(option)"
-                  >
-                    {{ option }}
-                  </button>
-                </div>
-                <input
-                  v-if="personalization.eyeColor === 'Autre'"
-                  v-model="personalization.eyeColorCustom"
-                  class="input"
-                  placeholder="Precise la couleur des yeux"
-                />
-              </div>
-
-              <div class="field-group">
-                <label class="field-label">Origine ethnique</label>
-                <input
-                  v-model="personalization.origin"
-                  class="input"
-                  placeholder="ex: Europe de l'Est, Arabe, Asiatique, Latina..."
-                />
-              </div>
-
-              <div class="field-group">
-                <label class="field-label">Particularites (optionnel)</label>
-                <input
-                  v-model="personalization.traits"
-                  class="input"
-                  placeholder="ex: tâches de rousseur, lunettes, fossettes..."
-                />
-              </div>
-
-              <div class="dynamic-line">{{ dynamicTraitsLine || '-' }}</div>
-            </div>
-          </div>
-
-          <div v-if="generateError" class="error">{{ generateError }}</div>
-
-          <button
-            type="button"
-            class="btn primary full-width"
-            :disabled="!sourceImageBase64 || generatingRef"
-            @click="generateFaceReference"
-          >
-            <span v-if="generatingRef" class="spinner-wrap">
-              <span class="spinner" aria-hidden="true"></span>
-              <span>Génération en cours... (~30s)</span>
-            </span>
-            <span v-else>{{ referenceCandidates.length > 0 ? 'Générer une fiche à comparer' : "Générer l'image de référence" }}</span>
-          </button>
-
-          <button
-            type="button"
-            class="btn secondary full-width"
-            :disabled="!sourceImageBase64 || generatingRef"
-            @click="generateFaceReference('contact_sheet_9')"
-          >
-            Essayer une autre méthode (fiche 9 vues)
-          </button>
-
-          <button
-            type="button"
-            class="btn secondary full-width"
-            :disabled="!sourceImageBase64 || generatingRef"
-            @click="generateFaceReference('close_up_4')"
-          >
-            Essayer une autre méthode (4 vues en gros plan)
-          </button>
-        </div>
-
-        <div v-if="step === 3 && form.profileType === 'persona'" class="step-content">
-          <p class="step3-description">
-            {{ referenceCandidates.length > 1
-              ? 'Compare les fiches générées et choisis celle que tu préfères.'
-              : 'Voici la fiche référence de ton influenceuse. Elle sera utilisée pour toutes tes générations.' }}
-          </p>
-
-          <div class="candidates-grid">
-            <div v-for="candidate in referenceCandidates" :key="candidate.id" class="candidate-card">
-              <img :src="candidateDataUrl(candidate)" alt="Fiche référence générée" class="generated-preview" />
-              <div class="candidate-actions">
-                <button type="button" class="btn primary full-width" @click="chooseCandidate(candidate.id)">
-                  ✓ Choisir celle-ci
-                </button>
-                <button
-                  v-if="referenceCandidates.length >= MAX_REFERENCE_CANDIDATES"
-                  type="button"
-                  class="btn-link"
-                  @click="replaceCandidate(candidate.id)"
-                >
-                  Remplacer celle-ci
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="generateError" class="error">{{ generateError }}</div>
-
-          <div class="step3-actions">
-            <button
-              v-if="referenceCandidates.length < MAX_REFERENCE_CANDIDATES"
-              type="button"
-              class="btn outline-orange"
-              @click="tryAnotherPhoto"
+          <div class="grid gap-3">
+            <UiField
+              label="Niche"
+              for-id="new-niche"
+              :hint="activeNicheChoice ? 'Son public et ses 5 thèmes seront gardés avec le persona.' : ''"
             >
-              🔄 Essayer une autre photo
-            </button>
-            <p v-else class="step3-hint">
-              Tu as atteint {{ MAX_REFERENCE_CANDIDATES }} fiches. Choisis-en une, ou clique « Remplacer celle-ci »
-              sur celle que tu aimes le moins pour en essayer une nouvelle.
-            </p>
+              <UiInput id="new-niche" v-model="form.niche" maxlength="300" :placeholder="nichePlaceholder" :disabled="nicheLoading" />
+            </UiField>
+            <ProfileNicheProposals
+              v-if="form.profileType === 'persona'"
+              :lead="activeNicheChoice ? '' : form.niche"
+              :name="form.name"
+              :gender="form.gender"
+              @select="chooseNiche"
+              @busy="nicheLoading = $event"
+            />
+          </div>
+
+          <UiField label="Style" for-id="new-style">
+            <UiInput id="new-style" v-model="form.style" :placeholder="stylePlaceholder" />
+          </UiField>
+
+          <template v-if="form.profileType === 'persona'">
+            <div class="grid gap-5 sm:grid-cols-2">
+              <UiField label="Genre">
+                <UiSegmented :model-value="form.gender" :options="genderOptions" label="Genre" @update:model-value="setGender" />
+              </UiField>
+              <UiField label="Silhouette" for-id="new-silhouette" :hint="selectedSilhouetteDescription">
+                <UiSelect id="new-silhouette" v-model="form.silhouette" :options="silhouetteSelectOptions" />
+              </UiField>
+            </div>
+
+            <UiField v-if="brandProfiles.length" label="Marques représentées (facultatif)" hint="Un même persona peut représenter plusieurs marques.">
+              <UiToggleChips
+                v-model="form.brandIds"
+                :options="brandProfiles.map((brand) => ({ value: brand.id, label: brand.name }))"
+                label="Marques représentées"
+              />
+            </UiField>
+          </template>
+        </div>
+
+        <!-- Étape 2 (persona) : photo source -->
+        <div v-if="step === 2 && form.profileType === 'persona'" class="grid gap-5">
+          <p class="text-sm text-ui-ink-2">
+            L'image de référence fixe le visage de ton persona : toutes tes générations futures l'utiliseront.
+          </p>
+
+          <UiField label="Photo source" hint="Visage dégagé, cadrage buste minimum. JPG ou PNG." :error="fileError">
+            <div
+              class="grid justify-items-center gap-3 rounded-ui-card border border-dashed p-6 text-center transition-colors"
+              :class="isDragging ? 'border-ui-accent bg-ui-accent-soft' : 'border-ui-line-input bg-ui-subtle'"
+              @dragenter.prevent="isDragging = true"
+              @dragover.prevent="isDragging = true"
+              @dragleave.prevent="isDragging = false"
+              @drop.prevent="onDrop"
+            >
+              <input
+                ref="fileInputRef"
+                type="file"
+                accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+                class="hidden"
+                aria-label="Photo source"
+                @change="onFileSelect"
+              >
+              <img v-if="sourcePreviewUrl" :src="sourcePreviewUrl" alt="Photo source" class="max-h-56 rounded-ui-ctl object-contain">
+              <p v-else class="text-sm text-ui-ink-2">Glisse ta photo ici, ou</p>
+              <UiButton variant="secondary" size="sm" @click="openFilePicker">{{ sourcePreviewUrl ? 'Changer de photo' : 'Choisir un fichier' }}</UiButton>
+            </div>
+          </UiField>
+
+          <div class="grid gap-5 sm:grid-cols-2">
+            <div class="grid content-start gap-3">
+              <UiField label="Couleur des yeux" for-id="new-eyes">
+                <UiSelect
+                  id="new-eyes"
+                  v-model="personalization.eyeColor"
+                  :options="[{ value: '', label: 'Comme sur la photo' }, ...eyeColorOptions]"
+                />
+              </UiField>
+              <UiInput
+                v-if="personalization.eyeColor === 'Autre'"
+                v-model="personalization.eyeColorCustom"
+                placeholder="ex : gris-vert"
+                aria-label="Précise la couleur des yeux"
+              />
+            </div>
+            <UiField label="Origine ethnique (facultatif)" for-id="new-origin">
+              <UiInput id="new-origin" v-model="personalization.origin" placeholder="ex : Europe de l'Est, Arabe, Asiatique, Latina..." />
+            </UiField>
+            <UiField class="sm:col-span-2" label="Particularités (facultatif)" for-id="new-traits">
+              <UiInput id="new-traits" v-model="personalization.traits" placeholder="ex : tâches de rousseur, lunettes, fossettes..." />
+            </UiField>
+          </div>
+
+          <UiDisclosure title="Voir la consigne envoyée au modèle d'image">
+            <p class="whitespace-pre-line rounded-ui-ctl bg-ui-subtle p-3 font-ui-mono text-xs text-ui-ink-2">{{ customPrompt }}</p>
+          </UiDisclosure>
+
+          <UiAlert v-if="generateError" title="La fiche n'a pas pu être générée">{{ generateError }}</UiAlert>
+
+          <div class="grid gap-2">
+            <UiButton variant="primary" :loading="generatingRef" :disabled="!sourceImageBase64" @click="generateFaceReference()">
+              {{ generatingRef ? 'Génération en cours (environ 30 s)' : referenceCandidates.length ? 'Générer une fiche à comparer' : "Générer l'image de référence" }}
+            </UiButton>
+            <div class="flex flex-wrap justify-center gap-x-2">
+              <UiButton variant="ghost" size="sm" :disabled="!sourceImageBase64 || generatingRef" @click="generateFaceReference('contact_sheet_9')">Autre méthode : fiche 9 vues</UiButton>
+              <UiButton variant="ghost" size="sm" :disabled="!sourceImageBase64 || generatingRef" @click="generateFaceReference('close_up_4')">Autre méthode : 4 gros plans</UiButton>
+            </div>
           </div>
         </div>
 
-        <div v-if="step === 2 && form.profileType !== 'persona'" class="step-content">
-          <div class="field-group">
-            <label class="field-label">Description courte (optionnel)</label>
-            <textarea
-              v-model="form.description"
-              class="input"
-              rows="3"
-              placeholder="ex : Ce que tu proposes, ton positionnement, ton univers..."
-            ></textarea>
+        <!-- Étape 3 (persona) : comparaison des fiches -->
+        <div v-if="step === 3 && form.profileType === 'persona'" class="grid gap-5">
+          <div class="grid gap-4" :class="referenceCandidates.length > 1 ? 'sm:grid-cols-2' : 'mx-auto max-w-sm'">
+            <div v-for="candidate in referenceCandidates" :key="candidate.id" class="grid content-start gap-3 rounded-ui-card border border-ui-line p-3">
+              <img :src="candidateDataUrl(candidate)" alt="Fiche référence générée" class="w-full rounded-ui-ctl">
+              <UiButton variant="dark" @click="chooseCandidate(candidate.id)">Choisir celle-ci</UiButton>
+              <UiButton v-if="referenceCandidates.length >= MAX_REFERENCE_CANDIDATES" variant="ghost" size="sm" @click="replaceCandidate(candidate.id)">
+                Remplacer celle-ci
+              </UiButton>
+            </div>
           </div>
 
-          <label class="field-label">Site web / lien (optionnel)</label>
-          <input v-model="form.website" class="input" placeholder="ex : https://..." />
-
-          <label class="field-label">{{ targetAudienceLabel }}</label>
-          <input v-model="form.targetAudience" class="input" :placeholder="targetAudiencePlaceholder" />
+          <div v-if="referenceCandidates.length < MAX_REFERENCE_CANDIDATES" class="flex justify-center">
+            <UiButton variant="secondary" size="sm" @click="tryAnotherPhoto">Essayer une autre photo</UiButton>
+          </div>
+          <p v-else class="text-center text-xs text-ui-ink-muted">
+            Tu as atteint {{ MAX_REFERENCE_CANDIDATES }} fiches : choisis-en une, ou remplace celle que tu aimes le moins.
+          </p>
         </div>
 
-        <div v-if="step === totalSteps" class="step-content">
-          <div class="recap">
-            <div class="recap-row"><strong>Type :</strong> <span>{{ profileTypeLabel }}</span></div>
-            <div class="recap-row"><strong>Nom :</strong> <span>{{ form.name }}</span></div>
-            <div class="recap-row"><strong>Niche :</strong> <span>{{ form.niche }}</span></div>
-            <div class="recap-row"><strong>Style :</strong> <span>{{ form.style }}</span></div>
-            <template v-if="form.profileType === 'persona'">
-              <div v-if="linkedBrandName" class="recap-row"><strong>Marque liée :</strong> <span>{{ linkedBrandName }}</span></div>
-              <div class="recap-row"><strong>Silhouette :</strong> <span>{{ selectedSilhouetteLabel }}</span></div>
-              <div class="recap-row"><strong>Image de référence :</strong> <span>{{ generatedTempImagePath ? 'Oui' : 'Non' }}</span></div>
-            </template>
-            <template v-else>
-              <div v-if="form.description.trim()" class="recap-row"><strong>Description :</strong> <span>{{ form.description }}</span></div>
-              <div v-if="form.website.trim()" class="recap-row"><strong>Site web :</strong> <span>{{ form.website }}</span></div>
-              <div v-if="form.targetAudience.trim()" class="recap-row"><strong>{{ form.profileType === 'activity' ? 'Zone d\'intervention' : 'Public cible' }} :</strong> <span>{{ form.targetAudience }}</span></div>
-            </template>
-          </div>
+        <!-- Étape 2 (marque, activité) : détails -->
+        <div v-if="step === 2 && form.profileType !== 'persona'" class="grid gap-5">
+          <UiField label="Description courte (facultatif)" for-id="new-description">
+            <UiTextarea id="new-description" v-model="form.description" :rows="3" placeholder="ex : ce que tu proposes, ton positionnement, ton univers..." />
+          </UiField>
+          <UiField label="Site web ou lien (facultatif)" for-id="new-website">
+            <UiInput id="new-website" v-model="form.website" placeholder="ex : https://..." />
+          </UiField>
+          <UiField :label="targetAudienceLabel" for-id="new-audience">
+            <UiInput id="new-audience" v-model="form.targetAudience" :placeholder="targetAudiencePlaceholder" />
+          </UiField>
+        </div>
 
-          <div v-if="form.profileType === 'persona' && generatedImageDataUrl" class="recap-thumb-wrap">
-            <img :src="generatedImageDataUrl" alt="Miniature reference" class="recap-thumb" />
+        <!-- Dernière étape : récapitulatif -->
+        <div v-if="step === totalSteps" class="grid gap-5">
+          <div class="flex flex-col gap-5 rounded-ui-card bg-ui-subtle p-4 sm:flex-row">
+            <dl class="grid flex-1 content-start gap-3 text-sm">
+              <div v-for="row in recapRows" :key="row.label">
+                <dt class="text-xs text-ui-ink-muted">{{ row.label }}</dt>
+                <dd class="text-ui-ink">{{ row.value }}</dd>
+              </div>
+            </dl>
+            <img
+              v-if="form.profileType === 'persona' && generatedImageDataUrl"
+              :src="generatedImageDataUrl"
+              alt="Fiche de référence choisie"
+              class="w-32 self-start rounded-ui-ctl"
+            >
           </div>
-
-          <div v-if="submitError" class="error">{{ submitError }}</div>
+          <UiAlert v-if="submitError" title="Le profil n'a pas pu être créé">{{ submitError }}</UiAlert>
         </div>
       </div>
 
-      <div class="actions">
-        <button
-          type="button"
-          class="btn secondary"
-          :disabled="loading || generatingRef"
-          @click="prevStepOrClose"
-        >
-          {{ step === 1 ? 'Fermer' : 'Précédent' }}
-        </button>
+      <div class="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-ui-line-soft pt-5">
+        <UiButton variant="secondary" :disabled="loading || generatingRef" @click="prevStepOrClose">{{ step === 1 ? 'Fermer' : 'Précédent' }}</UiButton>
 
-        <button
-          v-if="step === 1 || (step === 2 && form.profileType !== 'persona')"
-          type="button"
-          class="btn primary"
-          :disabled="(step === 1 && !canGoFromStep1) || loading || generatingRef"
-          @click="nextStep"
-        >
-          Suivant
-        </button>
-
-        <button
-          v-if="step === totalSteps"
-          type="button"
-          class="btn primary"
-          :disabled="loading || generatingRef || !canCreate"
-          @click="submit"
-        >
-          <span v-if="loading">Création...</span>
-          <span v-else>{{ createLabel }}</span>
-        </button>
+        <div v-if="step === 1 || (step === 2 && form.profileType !== 'persona')" class="flex items-center gap-3">
+          <span v-if="step === 1 && step1ValidationMessage" class="text-xs text-ui-ink-muted">{{ step1ValidationMessage }}</span>
+          <UiButton variant="dark" :disabled="(step === 1 && (!canGoFromStep1 || nicheLoading)) || loading || generatingRef" @click="nextStep">Suivant</UiButton>
+        </div>
+        <UiButton v-if="step === totalSteps" variant="primary" :loading="loading" :disabled="generatingRef || !canCreate" @click="submit">
+          {{ loading ? 'Création…' : createLabel }}
+        </UiButton>
       </div>
     </div>
   </div>
@@ -411,10 +261,24 @@ function candidateDataUrl(candidate) {
 }
 
 const profileTypes = [
-  { value: 'persona', icon: '🎭', label: 'Persona IA', hint: 'Compte fictif ou personnage' },
-  { value: 'brand', icon: '🏷️', label: 'Marque', hint: 'Identité commerciale ou produit' },
-  { value: 'activity', icon: '🎯', label: 'Activité', hint: 'Freelance, service ou coaching' },
+  { value: 'persona', label: 'Persona', hint: 'Compte fictif ou personnage' },
+  { value: 'brand', label: 'Marque', hint: 'Identité commerciale ou produit' },
+  { value: 'activity', label: 'Activité', hint: 'Freelance, service ou coaching' },
 ]
+const genderOptions = [{ value: 'FEMALE', label: 'Femme' }, { value: 'MALE', label: 'Homme' }]
+const profileTypeHint = computed(() => profileTypes.find((item) => item.value === form.profileType)?.hint || '')
+
+// Niche choisie parmi les propositions : son public et ses themes suivent le persona, tant que le texte n est pas reecrit.
+const nicheChoice = ref(null)
+const nicheLoading = ref(false)
+const activeNicheChoice = computed(() => (
+  form.profileType === 'persona' && nicheChoice.value?.niche === form.niche.trim() ? nicheChoice.value : null
+))
+
+function chooseNiche(proposal) {
+  nicheChoice.value = proposal
+  form.niche = proposal.niche
+}
 
 const form = reactive({
   profileType: 'persona',
@@ -429,26 +293,6 @@ const form = reactive({
   brandIds: [],
 })
 
-const brandMenuOpen = ref(false)
-const brandSelectRef = ref(null)
-
-function toggleBrand(brandId) {
-  form.brandIds = form.brandIds.includes(brandId)
-    ? form.brandIds.filter((value) => value !== brandId)
-    : [...form.brandIds, brandId]
-}
-
-// Le menu se referme au clic exterieur. Pas de dependance ajoutee pour si peu:
-// un ecouteur sur le document suffit, retire au demontage.
-function closeBrandMenuOnOutsideClick(event) {
-  if (!brandMenuOpen.value) return
-  if (brandSelectRef.value?.contains(event.target)) return
-  brandMenuOpen.value = false
-}
-
-onMounted(() => document.addEventListener('click', closeBrandMenuOnOutsideClick))
-onBeforeUnmount(() => document.removeEventListener('click', closeBrandMenuOnOutsideClick))
-
 const personalization = reactive({
   eyeColor: '',
   eyeColorCustom: '',
@@ -457,6 +301,10 @@ const personalization = reactive({
 })
 
 const silhouetteOptions = computed(() => getSilhouetteOptions(form.gender))
+const silhouetteSelectOptions = computed(() => silhouetteOptions.value.map((option) => ({
+  value: option.value,
+  label: option.isDefault ? `${option.label} (par défaut)` : option.label,
+})))
 const selectedSilhouetteDescription = computed(() => (
   silhouetteOptions.value.find((option) => option.value === form.silhouette)?.description || ''
 ))
@@ -513,10 +361,10 @@ const stepTitles = computed(() => {
 const stepSubtitles = computed(() => {
   if (form.profileType === 'persona') {
     return {
-      1: 'Renseigne les informations de base de ton influenceuse.',
-      2: 'Génère la fiche référence de ton influenceuse à partir d\'une photo source.',
-      3: 'Compare et choisis la fiche référence avant de finaliser la creation.',
-      4: 'Récapitulatif final avant creation.',
+      1: 'Renseigne les informations de base de ton persona.',
+      2: 'Génère la fiche référence de ton persona à partir d\'une photo source.',
+      3: 'Compare et choisis la fiche référence avant de finaliser la création.',
+      4: 'Récapitulatif final avant création.',
     }
   }
   if (form.profileType === 'brand') {
@@ -551,7 +399,7 @@ const namePlaceholder = computed(() => {
 const nichePlaceholder = computed(() => {
   if (form.profileType === 'brand') return 'ex : mode, beauté, bien-être'
   if (form.profileType === 'activity') return 'ex : coaching, consulting, formation'
-  return 'ex : lifestyle, fitness, travel'
+  return 'ex : vivre à Paris avec un petit budget'
 })
 
 const stylePlaceholder = computed(() => {
@@ -579,11 +427,28 @@ const selectedBrandNames = computed(() => form.brandIds
 
 const linkedBrandName = computed(() => selectedBrandNames.value.join(', '))
 
-const brandSelectionLabel = computed(() => {
-  const names = selectedBrandNames.value
-  if (!names.length) return 'Aucune marque liée'
-  if (names.length <= 2) return names.join(', ')
-  return `${names.length} marques sélectionnées`
+const recapRows = computed(() => {
+  const rows = [
+    { label: 'Type', value: profileTypeLabel.value },
+    { label: 'Nom', value: form.name },
+    { label: 'Niche', value: form.niche },
+    { label: 'Style', value: form.style },
+  ]
+  if (form.profileType === 'persona') {
+    rows.push(
+      { label: 'Public visé', value: activeNicheChoice.value?.audience },
+      { label: 'Marque liée', value: linkedBrandName.value },
+      { label: 'Silhouette', value: selectedSilhouetteLabel.value },
+      { label: 'Image de référence', value: generatedTempImagePath.value ? 'Oui' : 'Non' },
+    )
+  } else {
+    rows.push(
+      { label: 'Description', value: form.description.trim() },
+      { label: 'Site web', value: form.website.trim() },
+      { label: form.profileType === 'activity' ? 'Zone d\'intervention' : 'Public cible', value: form.targetAudience.trim() },
+    )
+  }
+  return rows.filter((row) => row.value)
 })
 
 const createLabel = computed(() => {
@@ -593,11 +458,6 @@ const createLabel = computed(() => {
 })
 
 const exitPath = computed(() => resolveAccountHomePath(user.value?.accountType))
-
-const filledWidth = computed(() => {
-  const pct = ((step.value - 1) / (totalSteps.value - 1)) * 100
-  return `${pct}%`
-})
 
 const canGoFromStep1 = computed(() => {
   return Boolean(form.name.trim() && form.niche.trim() && form.style.trim())
@@ -624,7 +484,7 @@ const step1ValidationMessage = computed(() => {
   if (!form.name.trim()) missing.push('Nom')
   if (!form.niche.trim()) missing.push('Niche')
   if (!form.style.trim()) missing.push('Style')
-  return missing.length ? `Complète: ${missing.join(', ')}.` : ''
+  return missing.length ? `Il manque : ${missing.join(', ')}.` : ''
 })
 
 const resolvedEyeColor = computed(() => {
@@ -728,13 +588,6 @@ async function onDrop(event) {
   const file = event.dataTransfer?.files?.[0]
   if (!file) return
   await setFile(file)
-}
-
-function setEyeColor(option) {
-  personalization.eyeColor = option
-  if (option !== 'Autre') {
-    personalization.eyeColorCustom = ''
-  }
 }
 
 function nextStep() {
@@ -867,6 +720,9 @@ async function submit() {
         description: form.profileType !== 'persona' ? form.description.trim() : undefined,
         website: form.profileType !== 'persona' ? form.website.trim() : undefined,
         targetAudience: form.profileType !== 'persona' ? form.targetAudience.trim() : undefined,
+        nicheDetails: activeNicheChoice.value
+          ? { audience: activeNicheChoice.value.audience, pillars: activeNicheChoice.value.pillars }
+          : undefined,
       },
     })
 
@@ -904,687 +760,3 @@ onBeforeUnmount(() => {
   }
 })
 </script>
-
-<style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
-
-.page {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  --card: #19110a;
-  --text: #fff4e6;
-  --muted: #f3cdb0;
-  --accent: #e8873a;
-  --border: rgba(244, 205, 169, 0.22);
-  --radius: 28px;
-  background: rgba(14, 11, 7, 0.55);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
-  color: var(--text);
-  padding: 20px;
-  box-sizing: border-box;
-  overflow-y: auto;
-}
-
-.card {
-  position: relative;
-  z-index: 1;
-  margin: auto;
-  overflow: hidden;
-  background: var(--card);
-  border: 1px solid rgba(244, 205, 169, 0.4);
-  border-radius: var(--radius);
-  width: 100%;
-  max-width: 760px;
-  padding: 28px;
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.45);
-}
-
-.close-btn {
-  position: absolute;
-  top: -10px;
-  left: 42em;
-  z-index: 3;
-  width: 34px;
-  height: 34px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 205, 169, 0.24);
-  background: rgba(10, 7, 5, 0.7);
-  color: #f6d7bd;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(circle at 18% 15%, rgba(232, 135, 58, 0.28), transparent 48%),
-    radial-gradient(circle at 86% 4%, rgba(246, 177, 102, 0.18), transparent 38%);
-  pointer-events: none;
-}
-
-.card > * {
-  position: relative;
-  z-index: 1;
-}
-
-.progress-wrap {
-  position: relative;
-  margin-bottom: 20px;
-  padding-top: 4px;
-}
-
-.progress-track {
-  position: absolute;
-  left: 16px;
-  right: 16px;
-  top: 18px;
-  height: 8px;
-  background: rgba(255, 244, 230, 0.08);
-  border-radius: 999px;
-}
-
-.progress-fill {
-  position: absolute;
-  left: 16px;
-  top: 18px;
-  height: 8px;
-  background: linear-gradient(90deg, #ff8d3b 0%, #e8873a 55%, #d46f26 100%);
-  box-shadow: 0 0 0 1px rgba(232, 135, 58, 0.26), 0 4px 16px rgba(232, 135, 58, 0.32);
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.steps {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  z-index: 2;
-}
-
-.step-bubble {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-direction: column;
-}
-
-.circle {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(18, 12, 7, 0.95);
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #f1cfb3;
-  font-weight: 600;
-}
-
-.step-label {
-  font-size: 12px;
-  color: rgba(243, 205, 176, 0.82);
-  font-weight: 600;
-}
-
-.step-bubble.active .circle {
-  background: var(--accent);
-  color: #ffffff;
-  border-color: var(--accent);
-  box-shadow: 0 8px 18px rgba(232, 135, 58, 0.25);
-}
-
-.step-bubble.active .step-label {
-  color: var(--accent);
-}
-
-.title {
-  margin: 8px 0 4px;
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.subtitle {
-  margin: 0 0 16px;
-  color: rgba(243, 205, 176, 0.82);
-  font-size: 14px;
-}
-
-.step-content {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.step2-description,
-.step3-description {
-  margin: 0 0 4px;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-.field-label {
-  display: block;
-  font-weight: 600;
-  margin-bottom: 6px;
-  color: var(--text);
-  font-size: 14px;
-}
-
-.field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  border-radius: 8px;
-  background: rgba(10, 7, 5, 0.9);
-  color: var(--text);
-  box-sizing: border-box;
-  font-size: 14px;
-}
-
-/* Selection multiple des marques: reprend les tokens de la popup (fond sombre,
-   liseres ambres, accent orange) pour ne pas trancher avec le reste du wizard. */
-.brand-select {
-  position: relative;
-}
-
-.brand-trigger {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  border-radius: 8px;
-  background: rgba(10, 7, 5, 0.9);
-  color: var(--text);
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.brand-trigger:hover {
-  border-color: rgba(232, 135, 58, 0.45);
-}
-
-.brand-trigger.open {
-  border-color: #ff9a57;
-  box-shadow: 0 0 0 1px rgba(255, 154, 87, 0.32);
-}
-
-.brand-trigger-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.brand-trigger-text.placeholder {
-  color: rgba(243, 205, 176, 0.55);
-}
-
-.brand-caret {
-  flex-shrink: 0;
-  color: var(--muted);
-  font-size: 12px;
-  transition: transform 0.2s ease;
-}
-
-.brand-caret.open {
-  transform: rotate(180deg);
-}
-
-.brand-menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  max-height: 220px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px;
-  border: 1px solid rgba(244, 205, 169, 0.2);
-  border-radius: 10px;
-  background: rgba(16, 11, 7, 0.98);
-  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.55);
-}
-
-.brand-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 9px 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.brand-option:hover {
-  background: rgba(232, 135, 58, 0.12);
-}
-
-.brand-option.selected {
-  border-color: rgba(255, 154, 87, 0.45);
-  background: rgba(232, 135, 58, 0.14);
-}
-
-.brand-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  border: 1px solid rgba(244, 205, 169, 0.32);
-  border-radius: 5px;
-  background: rgba(10, 7, 5, 0.9);
-  color: #1a1008;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.brand-check.checked {
-  border-color: var(--accent);
-  background: var(--accent);
-}
-
-.brand-option-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.brand-hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: 12px;
-  opacity: 0.75;
-}
-
-.dropzone {
-  border: 1px dashed rgba(244, 205, 169, 0.28);
-  border-radius: 12px;
-  padding: 22px;
-  text-align: center;
-  background: rgba(12, 8, 5, 0.82);
-  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
-}
-
-.dropzone.dragging {
-  border-color: var(--accent);
-  background: rgba(232, 135, 58, 0.1);
-  transform: translateY(-1px);
-}
-
-.dropzone.invalid {
-  border-color: #d84c4c;
-}
-
-.drop-title {
-  margin: 0;
-  font-weight: 700;
-}
-
-.drop-subtitle {
-  margin: 8px 0;
-  color: rgba(243, 205, 176, 0.76);
-}
-
-.hidden-input {
-  display: none;
-}
-
-.source-preview-wrap {
-  width: 200px;
-  height: 200px;
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid rgba(244, 205, 169, 0.16);
-}
-
-.source-preview {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.prompt-editor {
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  border-radius: 12px;
-  overflow: hidden;
-  background: rgba(12, 8, 5, 0.82);
-}
-
-.base-prompt {
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 244, 230, 0.55);
-  padding: 12px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.personalization {
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.prompt-section-title {
-  margin: 0;
-  font-size: 14px;
-}
-
-.pill-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.pill {
-  border: 1px solid #f2b07e;
-  background: #fff6ef;
-  color: #bd5f17;
-  border-radius: 999px;
-  padding: 6px 11px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.pill.selected {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #ffffff;
-}
-
-.silhouette-description {
-  margin: 0;
-  font-size: 12px;
-  color: rgba(243, 205, 176, 0.76);
-  line-height: 1.4;
-}
-
-.dynamic-line {
-  border: 1px dashed rgba(244, 205, 169, 0.18);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  padding: 10px;
-  color: #f7d2b4;
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.step1-hint {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: #f6bf97;
-}
-
-.generated-preview-wrap {
-  display: flex;
-  justify-content: center;
-}
-
-.generated-preview {
-  width: 100%;
-  max-width: 400px;
-  border-radius: 12px;
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  display: block;
-}
-
-.step3-actions {
-  display: flex;
-  gap: 12px;
-  justify-content: center;
-  margin-top: 10px;
-}
-
-.candidates-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 14px;
-}
-
-.candidate-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.candidate-card .generated-preview {
-  max-width: none;
-}
-
-.candidate-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  align-items: center;
-}
-
-.btn-link {
-  border: none;
-  background: none;
-  color: rgba(243, 205, 176, 0.76);
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
-  padding: 2px 4px;
-}
-
-.btn-link:hover {
-  color: var(--accent);
-}
-
-.step3-hint {
-  margin: 0;
-  font-size: 13px;
-  color: rgba(243, 205, 176, 0.76);
-  text-align: center;
-}
-
-.recap {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  border-radius: 8px;
-  padding: 12px;
-}
-
-.recap-row {
-  margin-bottom: 8px;
-  color: var(--text);
-  font-size: 14px;
-}
-
-.recap-row:last-child {
-  margin-bottom: 0;
-}
-
-.recap-thumb-wrap {
-  width: 140px;
-  height: 140px;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid var(--border);
-}
-
-.recap-thumb {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.actions {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.btn {
-  padding: 10px 16px;
-  border-radius: 8px;
-  border: 1px solid rgba(244, 205, 169, 0.18);
-  background: transparent;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.btn.secondary {
-  background: rgba(42, 28, 18, 0.9);
-  color: var(--text);
-}
-
-.btn.primary {
-  background: linear-gradient(180deg, #e8873a 0%, #d46f26 100%);
-  color: #ffffff;
-  border-color: var(--accent);
-}
-
-.btn.outline-orange {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: rgba(232, 135, 58, 0.08);
-}
-
-.btn.full-width {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.btn:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.spinner-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.spinner {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
-  animation: spin 0.8s linear infinite;
-}
-
-.error {
-  color: #ff8e8e;
-  font-size: 14px;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (max-width: 720px) {
-  .page {
-    padding: 16px;
-  }
-
-  .card {
-    padding: 16px;
-  }
-
-  .step-label {
-    font-size: 11px;
-  }
-
-  .step3-actions {
-    flex-direction: column;
-  }
-
-  .silhouette-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.profile-type-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.profile-type-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 8px;
-  border: 1px solid rgba(244, 205, 169, 0.16);
-  border-radius: 12px;
-  background: rgba(12, 8, 5, 0.88);
-  cursor: pointer;
-  text-align: center;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-}
-
-.profile-type-card:hover {
-  border-color: rgba(232, 135, 58, 0.45);
-  transform: translateY(-1px);
-}
-
-.profile-type-card.selected {
-  border-color: #ff9a57;
-  box-shadow: 0 0 0 1px rgba(255, 154, 87, 0.42), 0 8px 20px rgba(232, 135, 58, 0.22);
-  background: rgba(232, 135, 58, 0.1);
-}
-
-.pt-icon {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.pt-label {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.pt-hint {
-  font-size: 11px;
-  color: rgba(243, 205, 176, 0.65);
-  line-height: 1.3;
-}
-</style>

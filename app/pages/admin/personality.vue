@@ -34,7 +34,7 @@
           </template>
 
           <div v-if="briefOpen" class="grid gap-4">
-            <UiField label="Profil existant" for-id="pg-profile" hint="Nom, niche, style et physique du profil sont repris et ne sont jamais modifiés.">
+            <UiField label="Profil existant" for-id="pg-profile" hint="Nom, niche, style et physique du profil sont repris. Seule la niche se change ici.">
               <UiSelect id="pg-profile" v-model="profileId" :options="profileOptions" :disabled="isBusy" @update:model-value="onProfileChange" />
             </UiField>
             <UiField v-if="!profileId" label="Type de profil">
@@ -282,7 +282,14 @@
             >
               <template #meta>
                 <span class="flex items-center gap-3 text-xs">
-                  <UiBadge v-if="isReadOnly(activeBlock.key, field.key)" status="profile" />
+                  <button
+                    v-if="field.key === 'mainNiche' && selectedProfile"
+                    type="button"
+                    class="text-ui-ink-muted underline decoration-ui-line-input underline-offset-2 hover:text-ui-ink"
+                    :disabled="isBusy"
+                    @click="nicheOpen = true"
+                  >Changer la niche</button>
+                  <UiBadge v-else-if="isReadOnly(activeBlock.key, field.key)" status="profile" />
                   <button
                     v-else-if="canLock(activeBlock.key, field.key)"
                     type="button"
@@ -378,8 +385,11 @@
           <div v-if="selectedNiches.length" class="mt-3 flex flex-wrap gap-1.5">
             <span v-for="niche in selectedNiches" :key="niche" class="rounded-ui-tag bg-ui-subtle px-2 py-1 text-xs text-ui-ink">{{ niche }}</span>
           </div>
+          <UiButton v-if="selectedProfile" class="mt-3" variant="secondary" size="sm" :disabled="isBusy" @click="nicheOpen = true">Changer la niche</UiButton>
         </UiCard>
       </aside>
+
+      <ProfileNicheDrawer v-model:open="nicheOpen" :profile="selectedProfile" @saved="onNicheSaved" />
     </div>
   </div>
 </template>
@@ -433,6 +443,7 @@ const language = ref('français')
 const platforms = ref(['instagram', 'tiktok'])
 const freeText = ref('')
 const profileId = ref('')
+const nicheOpen = ref(false)
 const profiles = ref([])
 // id de profil -> { hasPersonality, platforms } (GET /api/admin/personality/profiles)
 const personalityStatus = ref({})
@@ -561,7 +572,7 @@ const fieldId = (blockKey, fieldKey) => `${blockKey}.${fieldKey}`
 const isReadOnly = (blockKey, fieldKey) => readOnly.value.includes(fieldId(blockKey, fieldKey))
 const isLocked = (blockKey, fieldKey) => entryOf(blockKey, fieldKey)?.locked === true
 const isBio = (fieldKey) => Object.values(schema.value?.platformBioFields || {}).includes(fieldKey)
-const isWide = (field) => field.type === 'list' || field.type === 'longtext' || (field.max || 0) > 120
+const isWide = (field) => field.key === 'mainNiche' || field.type === 'list' || field.type === 'longtext' || (field.max || 0) > 120
 
 function canLock(blockKey, fieldKey) {
   const entry = entryOf(blockKey, fieldKey)
@@ -987,6 +998,24 @@ async function onProfileChange(value) {
   } catch (error) {
     errorMessage.value = errorText(error, 'Impossible de charger la personnalité du profil.')
   }
+}
+
+/** La niche vient d etre enregistree sur le profil : la fiche ouverte a l ecran suit, sans perdre ce qui n est pas encore enregistre. */
+function onNicheSaved({ niche, details }) {
+  profiles.value = profiles.value.map((item) => (item.id === profileId.value ? { ...item, niche } : item))
+  const target = ensurePersonality()
+  const [main, ...others] = niche.split(',').map((item) => item.trim()).filter(Boolean)
+  const editorial = { ...(target.blocks.editorial || {}), mainNiche: { value: main, origin: 'user' } }
+  delete editorial.secondaryNiches
+  if (others.length) editorial.secondaryNiches = { value: others.slice(0, 3), origin: 'user' }
+  if (details) {
+    editorial.audience = { value: details.audience, origin: 'user' }
+    editorial.contentPillars = { value: details.pillars, origin: 'user' }
+  }
+  personality.value = { ...target, blocks: { ...target.blocks, editorial } }
+  const columnFields = ['editorial.mainNiche', ...(others.length ? ['editorial.secondaryNiches'] : [])]
+  readOnly.value = [...readOnly.value.filter((id) => !['editorial.mainNiche', 'editorial.secondaryNiches'].includes(id)), ...columnFields]
+  saveMessage.value = details ? 'Niche, public et thèmes enregistrés' : 'Niche enregistrée'
 }
 
 async function saveToProfile() {

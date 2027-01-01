@@ -7,15 +7,15 @@
 
 const SILHOUETTE_OPTIONS_BY_GENDER = {
   FEMALE: [
-    { value: 'SLIM', label: 'Mince', description: 'Elancee, minimaliste, editoriale' },
-    { value: 'ATHLETIC', label: 'Athletique', description: 'Tonique, sportive, fit' },
-    { value: 'VOLUPTUOUS', label: 'Voluptueuse', description: 'Sablier prononce, courbes marquees', isDefault: true },
-    { value: 'CURVY', label: 'Harmonieuse', description: 'Courbes douces, taille dessinee, silhouette plus equilibree' },
+    { value: 'SLIM', label: 'Mince', description: 'Élancée, minimaliste, éditoriale' },
+    { value: 'ATHLETIC', label: 'Athlétique', description: 'Tonique, sportive, fit' },
+    { value: 'VOLUPTUOUS', label: 'Voluptueuse', description: 'Sablier prononcé, courbes marquées', isDefault: true },
+    { value: 'CURVY', label: 'Harmonieuse', description: 'Courbes douces, taille dessinée, silhouette plus équilibrée' },
   ],
   MALE: [
-    { value: 'SLIM', label: 'Mince', description: 'Elance, silhouette fine, allure editoriale' },
-    { value: 'ATHLETIC', label: 'Athletique', description: 'Tonique, sportif, fit', isDefault: true },
-    { value: 'MUSCULAR', label: 'Musclé', description: 'Carrure marquee, musculature definie' },
+    { value: 'SLIM', label: 'Mince', description: 'Élancé, silhouette fine, allure éditoriale' },
+    { value: 'ATHLETIC', label: 'Athlétique', description: 'Tonique, sportif, fit', isDefault: true },
+    { value: 'MUSCULAR', label: 'Musclé', description: 'Carrure marquée, musculature définie' },
     { value: 'STOCKY', label: 'Robuste', description: 'Carrure large, silhouette trapue et solide' },
   ],
 }

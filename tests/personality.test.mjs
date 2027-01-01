@@ -277,7 +277,7 @@ test('generatePersonality : champs saisis respectés, jamais redemandés, bios l
 
   assert.equal(client.calls.length, 1);
   const prompt = client.calls[0].system;
-  assert.match(prompt, /identity\.firstName \(Prenom\) : Maude/);
+  assert.match(prompt, /identity\.firstName \(Prénom\) : Maude/);
   assert.doesNotMatch(prompt, /"firstName" —/);
   assert.match(prompt, /"bioInstagram"/);
   assert.doesNotMatch(prompt, /"bioTiktok"/);
@@ -316,7 +316,7 @@ test('generatePersonality : regénération d un bloc, champs verrouillés figés
   assert.equal(personality.blocks.voice.tone.value, 'ancien ton');
   assert.equal(personality.blocks.voice.humor.value, 'nouvel humour');
   assert.equal(personality.blocks.identity.firstName.value, 'Maude');
-  assert.match(client.calls[0].system, /identity\.firstName \(Prenom\) : Maude/, 'cohérence avec les autres blocs');
+  assert.match(client.calls[0].system, /identity\.firstName \(Prénom\) : Maude/, 'cohérence avec les autres blocs');
   assert.doesNotMatch(client.calls[0].system, /Bloc "identity"/);
 });
 

@@ -297,6 +297,16 @@ module.exports = defineEventHandler(async (event) => {
       });
     }
 
+    // Public et themes de la niche choisie : enregistres a part, un echec ici ne doit jamais annuler la creation.
+    if (body?.nicheDetails && resolvedProfileType === 'PERSONA' && !influencer.offline) {
+      try {
+        const { saveNicheDetails } = await import('../../utils/nicheStore.js');
+        await saveNicheDetails(prisma, { profileId: influencer.id, userId, details: body.nicheDetails });
+      } catch (nicheError) {
+        console.warn('[niche] public et themes non enregistres', nicheError?.message);
+      }
+    }
+
     const cached = await store.getItem(storeKey);
     const nextCached = Array.isArray(cached)
       ? [influencer, ...cached.filter((item) => item?.id !== influencer.id)]

@@ -54,7 +54,7 @@ function voiceBlock(subject) {
       },
       {
         key: 'bannedWords',
-        label: 'Mots jamais utilises',
+        label: 'Mots jamais utilisés',
         type: 'list',
         max: 6,
         itemMax: 40,
@@ -62,7 +62,7 @@ function voiceBlock(subject) {
       },
       {
         key: 'humor',
-        label: 'Type d humour',
+        label: "Type d'humour",
         type: 'text',
         max: 160,
         assistHint: 'Le ressort comique precis (autoderision sur un sujet donne, absurde administratif, understatement...) et ce dont il/elle ne rit jamais.',
@@ -83,7 +83,7 @@ function voiceBlock(subject) {
       },
       {
         key: 'audienceName',
-        label: 'Facon de nommer son audience',
+        label: 'Façon de nommer son audience',
         type: 'text',
         max: 80,
         assistHint: 'Comment l audience est appelee (ou "ne la nomme jamais"). Evite les surnoms collectifs generiques ("la team", "la fam").',
@@ -92,10 +92,10 @@ function voiceBlock(subject) {
   };
 }
 
-function editorialBlock(subject) {
+function editorialBlock(subject, { isPersona = false } = {}) {
   return {
     key: 'editorial',
-    label: 'Editorial',
+    label: 'Éditorial',
     fields: [
       {
         key: 'mainNiche',
@@ -116,6 +116,14 @@ function editorialBlock(subject) {
         columnPart: 'rest',
         assistHint: 'De 2 a 3 niches secondaires qui decoulent de l histoire ou des gouts, pas des variantes de la niche principale.',
       },
+      // Marque et activite ont deja leur public dans une colonne du profil (`targetAudience`).
+      ...(isPersona ? [{
+        key: 'audience',
+        label: 'Public visé',
+        type: 'text',
+        max: 160,
+        assistHint: 'Qui suit ce compte et ce qu il y cherche, en une phrase concrete (age approximatif, situation, besoin).',
+      }] : []),
       {
         key: 'contentPillars',
         label: 'Piliers de contenu',
@@ -126,7 +134,7 @@ function editorialBlock(subject) {
       },
       {
         key: 'preferredFormats',
-        label: 'Formats preferes',
+        label: 'Formats préférés',
         type: 'list',
         max: 4,
         itemMax: 60,
@@ -136,7 +144,7 @@ function editorialBlock(subject) {
         // Mots-cles de recherche Pinterest des STORY de cette persona (voir pinterestKeywordPicker.js). Jamais
         // generes par Claude : un mot-cle non essaye peut ne renvoyer aucune video, on ne garde que ceux testes.
         key: 'storyKeywords',
-        label: 'Mots-cles des stories (clips Pinterest)',
+        label: 'Mots-clés des stories (clips Pinterest)',
         type: 'list',
         max: 8,
         itemMax: 40,
@@ -153,7 +161,7 @@ function editorialBlock(subject) {
       },
       {
         key: 'promise',
-        label: 'Promesse a l audience',
+        label: "Promesse à l'audience",
         type: 'text',
         max: 180,
         assistHint: 'Ce que l audience gagne concretement a suivre ce compte, en une phrase verifiable (pas "inspirer", "partager ma passion").',
@@ -205,7 +213,7 @@ function appearanceBlock(subject, { isPersona }) {
       },
       {
         key: 'recurringSets',
-        label: 'Decors recurrents',
+        label: 'Décors récurrents',
         type: 'list',
         max: 4,
         itemMax: 90,
@@ -229,7 +237,7 @@ function loreBlock(subject, { isPersona }) {
     fields: [
       {
         key: 'recurringCharacters',
-        label: 'Personnages recurrents',
+        label: 'Personnages récurrents',
         type: 'list',
         max: 4,
         itemMax: 120,
@@ -306,22 +314,22 @@ function platformsBlock() {
 const PERSONA_BLOCKS = [
   {
     key: 'identity',
-    label: 'Etat civil',
+    label: 'État civil',
     fields: [
       {
         key: 'displayName',
-        label: 'Nom affiche',
+        label: 'Nom affiché',
         type: 'text',
         max: 60,
         column: 'name',
         assistHint: 'Le nom sous lequel le persona est connu (prenom seul, surnom ou nom de scene).',
       },
-      { key: 'firstName', label: 'Prenom', type: 'text', max: 40, assistHint: 'Un prenom plausible pour l age, l origine et la generation, pas un prenom a la mode choisi par defaut.' },
+      { key: 'firstName', label: 'Prénom', type: 'text', max: 40, assistHint: 'Un prenom plausible pour l age, l origine et la generation, pas un prenom a la mode choisi par defaut.' },
       { key: 'lastName', label: 'Nom', type: 'text', max: 40, assistHint: 'Un nom de famille plausible pour l origine. Jamais celui d une personne connue.' },
       { key: 'nickname', label: 'Pseudo', type: 'text', max: 40, assistHint: 'Le surnom utilise par les proches, seul : pas d explication ni de parentheses (l origine, si elle compte, va dans l histoire).' },
       {
         key: 'age',
-        label: 'Age',
+        label: 'Âge',
         type: 'number',
         min: 18,
         max: 90,
@@ -341,7 +349,7 @@ const PERSONA_BLOCKS = [
       { key: 'background', label: 'Origine sociale ou culturelle', type: 'text', max: 200, assistHint: 'Milieu d origine concret (metier des parents, region, contexte), sans cliche ni stereotype sur un groupe.' },
       {
         key: 'occupation',
-        label: 'Metier actuel ou ancien',
+        label: 'Métier actuel ou ancien',
         type: 'text',
         max: 120,
         seedable: true,
@@ -354,9 +362,9 @@ const PERSONA_BLOCKS = [
     key: 'backstory',
     label: 'Histoire',
     fields: [
-      { key: 'foundingEvent', label: 'Evenement fondateur', type: 'longtext', max: 500, assistHint: 'Un evenement precis, date ou situe, qui a change sa trajectoire. Concret : un lieu, un objet, une personne (fictive).' },
+      { key: 'foundingEvent', label: 'Événement fondateur', type: 'longtext', max: 500, assistHint: 'Un evenement precis, date ou situe, qui a change sa trajectoire. Concret : un lieu, un objet, une personne (fictive).' },
       { key: 'whyContent', label: 'Pourquoi il/elle fait du contenu', type: 'longtext', max: 400, assistHint: 'La vraie raison, pas "partager sa passion" : un manque, une revanche, un besoin d argent, une promesse faite a quelqu un...' },
-      { key: 'untold', label: 'Ce qu il/elle ne raconte pas', type: 'longtext', max: 300, assistHint: 'Un secret ou une zone d ombre qui explique un comportement visible, jamais revele dans les publications. Pas de drame gratuit.' },
+      { key: 'untold', label: "Ce qu'il/elle ne raconte pas", type: 'longtext', max: 300, assistHint: 'Un secret ou une zone d ombre qui explique un comportement visible, jamais revele dans les publications. Pas de drame gratuit.' },
     ],
   },
   {
@@ -364,11 +372,11 @@ const PERSONA_BLOCKS = [
     label: 'Convictions',
     fields: [
       { key: 'coreBeliefs', label: 'Croyances', type: 'list', max: 4, itemMax: 140, assistHint: 'De 2 a 4 croyances concretes sur son domaine ou la vie, formulees comme il/elle les dirait.' },
-      { key: 'petPeeves', label: 'Ce qui l enerve', type: 'list', max: 4, itemMax: 120, assistHint: 'De 2 a 4 agacements precis et quotidiens (ex : "les tutos qui sautent l etape du ponçage").' },
-      { key: 'strongOpinions', label: 'Opinions tranchees', type: 'list', max: 3, itemMax: 160, assistHint: 'De 2 a 3 opinions discutables mais defendables, liees a la niche. Jamais politiques, religieuses ou visant un groupe de personnes.' },
+      { key: 'petPeeves', label: "Ce qui l'énerve", type: 'list', max: 4, itemMax: 120, assistHint: 'De 2 a 4 agacements precis et quotidiens (ex : "les tutos qui sautent l etape du ponçage").' },
+      { key: 'strongOpinions', label: 'Opinions tranchées', type: 'list', max: 3, itemMax: 160, assistHint: 'De 2 a 3 opinions discutables mais defendables, liees a la niche. Jamais politiques, religieuses ou visant un groupe de personnes.' },
       {
         key: 'contradiction',
-        label: 'Contradiction assumee',
+        label: 'Contradiction assumée',
         type: 'text',
         max: 200,
         seedable: true,
@@ -379,10 +387,10 @@ const PERSONA_BLOCKS = [
   },
   {
     key: 'tastes',
-    label: 'Gouts',
+    label: 'Goûts',
     fields: [
       { key: 'likes', label: 'Aime', type: 'list', max: 5, itemMax: 100, assistHint: 'De 3 a 5 choses precises et un peu surprenantes (un plat d une region, un auteur peu connu, une heure de la journee, un bruit).' },
-      { key: 'dislikes', label: 'N aime pas', type: 'list', max: 5, itemMax: 100, assistHint: 'De 3 a 5 rejets precis, pas des generalites ("l hypocrisie").' },
+      { key: 'dislikes', label: "N'aime pas", type: 'list', max: 5, itemMax: 100, assistHint: 'De 3 a 5 rejets precis, pas des generalites ("l hypocrisie").' },
       {
         key: 'obsessions',
         label: 'Obsessions',
@@ -404,11 +412,11 @@ const PERSONA_BLOCKS = [
         assistHint: 'De 1 a 3 rituels quotidiens ou hebdomadaires concrets, avec l heure ou le lieu.',
       },
       { key: 'guiltyPleasures', label: 'Plaisirs coupables', type: 'list', max: 3, itemMax: 100, assistHint: 'De 1 a 3 plaisirs coupables qui contrastent avec son image.' },
-      { key: 'fetishObjects', label: 'Objets fetiches', type: 'list', max: 3, itemMax: 100, assistHint: 'De 1 a 3 objets precis, avec leur origine (cadeau, trouvaille, heritage).' },
+      { key: 'fetishObjects', label: 'Objets fétiches', type: 'list', max: 3, itemMax: 100, assistHint: 'De 1 a 3 objets precis, avec leur origine (cadeau, trouvaille, heritage).' },
     ],
   },
   voiceBlock(PERSONA_SUBJECT),
-  editorialBlock(PERSONA_SUBJECT),
+  editorialBlock(PERSONA_SUBJECT, { isPersona: true }),
   appearanceBlock(PERSONA_SUBJECT, { isPersona: true }),
   loreBlock(PERSONA_SUBJECT, { isPersona: true }),
   platformsBlock(),
@@ -435,7 +443,7 @@ function missionBlock(subject, { isActivity }) {
     { key: 'values', label: 'Valeurs', type: 'list', max: 4, itemMax: 100, assistHint: 'De 2 a 4 valeurs, chacune prouvee par une pratique concrete (ex : "transparence : prix de revient affiche sur chaque fiche").' },
     { key: 'promise', label: 'Promesse', type: 'text', max: 180, assistHint: 'La promesse faite au client, verifiable.' },
     { key: 'products', label: 'Produits ou services', type: 'list', max: 5, itemMax: 120, assistHint: 'De 1 a 5 produits ou services (eventuellement fictifs), nommes et decrits en une ligne chacun.' },
-    { key: 'counterModel', label: 'Ennemi / contre-modele', type: 'text', max: 200, assistHint: 'Ce contre quoi la marque se definit (une pratique du secteur, pas une entreprise reelle nommee).' },
+    { key: 'counterModel', label: 'Ennemi / contre-modèle', type: 'text', max: 200, assistHint: 'Ce contre quoi la marque se definit (une pratique du secteur, pas une entreprise reelle nommee).' },
   ];
 
   if (isActivity) {
@@ -461,7 +469,7 @@ function missionBlock(subject, { isActivity }) {
     });
   }
 
-  return { key: 'mission', label: isActivity ? 'Activite' : 'Mission', fields };
+  return { key: 'mission', label: isActivity ? 'Activité' : 'Mission', fields };
 }
 
 const BRAND_SUBJECT = 'la marque';
